@@ -79,14 +79,18 @@ export function capturePage(): Capture {
   const remote = posting?.jobLocationType === "TELECOMMUTE" ? "Remote" : "";
   const description = document.createElement("template");
   if (typeof posting?.description === "string") {
-    description.innerHTML = posting.description
-      .slice(0, 40000)
-      .replace(/<\/(p|li|div|h[1-6])>|<br\s*\/?>/gi, "$&\n");
-    description.content
-      .querySelectorAll(
-        "script,style,form,template,nav,input,[hidden],[aria-hidden=true]",
-      )
-      .forEach((node) => node.remove());
+    try {
+      description.innerHTML = posting.description
+        .slice(0, 40000)
+        .replace(/<\/(p|li|div|h[1-6])>|<br\s*\/?>/gi, "$&\n");
+      description.content
+        .querySelectorAll(
+          "script,style,form,template,nav,input,[hidden],[aria-hidden=true]",
+        )
+        .forEach((node) => node.remove());
+    } catch {
+      // Sites with stricter Trusted Types policies can still use visible text.
+    }
   }
   let body = description.content.textContent?.trim() ?? "";
   if (body.length < 100) {
@@ -135,7 +139,7 @@ export function capturePage(): Capture {
   const bounded = new TextDecoder().decode(bytes.subarray(0, 24200));
   const jobTitle = text(posting?.title) || title;
   return {
-    url: locationHref(),
+    url: window.location.href,
     posting: {
       title: jobTitle,
       organization,
@@ -147,8 +151,4 @@ export function capturePage(): Capture {
         : "",
     },
   };
-
-  function locationHref() {
-    return window.location.href;
-  }
 }

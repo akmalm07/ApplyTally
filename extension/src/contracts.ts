@@ -42,6 +42,11 @@ export interface Profile {
   index: EvidenceIndex;
 }
 
+export interface ProfileDraft {
+  contact: Contact;
+  evidence: Evidence[];
+}
+
 export interface Posting {
   title: string;
   organization: string;

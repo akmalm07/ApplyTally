@@ -159,11 +159,12 @@ export class JobView {
     }
     const { analysis, target } = this.review;
     const domain = new URL(target.url).hostname;
-    root.append(el("p", domain, "source-line"), el("h1", analysis.job.title));
+    root.append(el("h1", analysis.job.title));
     const metadata = [analysis.job.organization, analysis.job.location]
       .filter(Boolean)
       .join(" · ");
     if (metadata) root.append(el("p", metadata, "intro"));
+    root.append(el("p", domain, "source-line"));
     const score = el("div", "", "fit-summary");
     const scoreTitle = el("div", "", "row between fit-head");
     scoreTitle.append(
@@ -208,7 +209,6 @@ export class JobView {
       );
       list.append(row);
     }
-    root.append(matches);
     const actions = el("div", "", "actions");
     if (!this.selected) {
       actions.append(
@@ -222,7 +222,7 @@ export class JobView {
     actions.append(
       button("Check this tab again", "quiet", () => this.analyze()),
     );
-    root.append(actions);
+    root.append(actions, matches);
     if (this.selected) this.renderResume(root);
   }
 

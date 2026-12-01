@@ -260,6 +260,7 @@ export function fillPage(action: FillAction): FillResult {
       entries,
       resume: action.resume,
     });
+    setTimeout(() => plans.delete(token), 120000);
     const fields: FillField[] = entries.map(({ label, key, value }) => ({
       label,
       value,

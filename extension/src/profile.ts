@@ -5,6 +5,7 @@ import {
   type Evidence,
   type Kind,
   type Profile,
+  type ProfileDraft,
 } from "./contracts.js";
 import { byId, button, el, perform, status } from "./ui.js";
 
@@ -67,6 +68,14 @@ export class ProfileView {
 
   constructor(changed: (profile: Profile | undefined) => Promise<void>) {
     this.changed = changed;
+    this.form.addEventListener("input", (event) => {
+      if (
+        event.target instanceof HTMLInputElement &&
+        Object.hasOwn(emptyContact, event.target.name)
+      ) {
+        this.saveDraft();
+      }
+    });
     byId("add-evidence").addEventListener("click", () => this.edit());
     byId("github-import").addEventListener("click", () => {
       void perform("Importing public GitHub repositories…", async () => {
@@ -75,6 +84,7 @@ export class ProfileView {
         const items = await api.github(handle);
         this.merge(items);
         field.value = `https://github.com/${handle}`;
+        this.saveDraft();
         status(
           items.length
             ? `Imported ${items.length} GitHub projects. Review them before saving.`
@@ -94,6 +104,7 @@ export class ProfileView {
         const items: Evidence[] = [];
         for (const file of selected) items.push(...(await api.linkedin(file)));
         this.merge(items);
+        this.saveDraft();
         status(
           items.length
             ? `Read ${items.length} LinkedIn entries. Review them before saving.`
@@ -120,10 +131,11 @@ export class ProfileView {
     });
   }
 
-  load(profile: Profile | undefined) {
-    this.evidence = [...(profile?.evidence ?? [])];
+  load(profile: Profile | undefined, draft?: ProfileDraft) {
+    const source = draft ?? profile;
+    this.evidence = [...(source?.evidence ?? [])];
     for (const key of Object.keys(emptyContact) as (keyof Contact)[]) {
-      this.input(key).value = profile?.contact[key] ?? "";
+      this.input(key).value = source?.contact[key] ?? "";
     }
     byId("clear-profile").hidden = !profile;
     byId("evidence-editor").replaceChildren();
@@ -132,6 +144,20 @@ export class ProfileView {
 
   private input(key: keyof Contact): HTMLInputElement {
     return this.form.elements.namedItem(key) as HTMLInputElement;
+  }
+
+  private saveDraft() {
+    const contact = { ...emptyContact };
+    for (const key of Object.keys(contact) as (keyof Contact)[]) {
+      contact[key] = this.input(key).value;
+    }
+    const profileDraft: ProfileDraft = { contact, evidence: this.evidence };
+    void chrome.storage.session.set({ profileDraft }).catch(() => {
+      status(
+        "The profile draft could not be kept when the popup closes.",
+        true,
+      );
+    });
   }
 
   private merge(imported: Evidence[]) {
@@ -201,6 +227,7 @@ export class ProfileView {
         this.evidence = this.evidence.filter((entry) => entry.id !== item.id);
         byId("evidence-editor").replaceChildren();
         this.renderEvidence();
+        this.saveDraft();
       });
       remove.setAttribute("aria-label", `Remove ${item.title}`);
       controls.append(edit, remove);
@@ -277,6 +304,7 @@ export class ProfileView {
             : [...this.evidence, entry];
           target.replaceChildren();
           this.renderEvidence();
+          this.saveDraft();
           status();
           byId("add-evidence").focus();
         } catch (error) {
