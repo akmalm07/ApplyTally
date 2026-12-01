@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Alorun</title>
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.js"></script>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="top">
+        <strong class="brand"
+          ><span class="mark" aria-hidden="true"></span> Alorun</strong
+        >
+        <nav aria-label="Extension">
+          <button type="button" class="tab" data-view="job">Job</button>
+          <button type="button" class="tab" data-view="profile">Profile</button>
+        </nav>
+      </header>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <main id="main" aria-busy="true">
+        <section id="job-view" hidden>
+          <div id="job-content"></div>
+        </section>
+        <section id="profile-view" hidden>
+          <h1>Build your profile</h1>
+          <p class="intro">
+            Add the experience you want to be considered for job matches and
+            tailored résumés.
+          </p>
+          <form id="profile-form">
+            <section class="section">
+              <h2>Contact details</h2>
+              <div class="fields">
+                <label
+                  >Full name<input
+                    name="name"
+                    autocomplete="name"
+                    required
+                    maxlength="120"
+                /></label>
+                <label
+                  >Email<input
+                    name="email"
+                    type="email"
+                    autocomplete="email"
+                    required
+                    maxlength="200"
+                /></label>
+                <div class="split">
+                  <label
+                    >Phone<input
+                      name="phone"
+                      type="tel"
+                      autocomplete="tel"
+                      maxlength="55"
+                  /></label>
+                  <label
+                    >City<input
+                      name="location"
+                      autocomplete="address-level2"
+                      maxlength="100"
+                  /></label>
+                </div>
+              </div>
+            </section>
+            <section class="section">
+              <h2>Import evidence</h2>
+              <div class="fields">
+                <label
+                  >GitHub username or URL
+                  <span class="input-action"
+                    ><input
+                      name="github"
+                      spellcheck="false"
+                      maxlength="200"
+                      placeholder="octocat"
+                    /><button
+                      type="button"
+                      id="github-import"
+                      class="secondary compact"
+                    >
+                      Import
+                    </button></span
+                  >
+                </label>
+                <label
+                  >LinkedIn profile URL<input
+                    name="linkedin"
+                    type="url"
+                    maxlength="300"
+                    placeholder="https://www.linkedin.com/in/…"
+                /></label>
+                <div class="csv-row">
+                  <span
+                    >LinkedIn export
+                    <a
+                      href="https://www.linkedin.com/help/linkedin/answer/a1339364/down-your-account-data"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Get your CSVs</a
+                    ></span
+                  >
+                  <button
+                    type="button"
+                    id="linkedin-import"
+                    class="secondary compact"
+                  >
+                    Choose CSVs
+                  </button>
+                  <input
+                    id="linkedin-files"
+                    type="file"
+                    multiple
+                    accept=".csv,text/csv"
+                    aria-label="LinkedIn CSV files"
+                    hidden
+                  />
+                </div>
+                <label
+                  >Portfolio URL<input
+                    name="website"
+                    type="url"
+                    maxlength="300"
+                    placeholder="https://"
+                /></label>
+              </div>
+            </section>
+            <section class="section">
+              <div class="row between top-align">
+                <div>
+                  <h2>Your evidence</h2>
+                  <p class="fine" id="evidence-count"></p>
+                </div>
+                <button
+                  type="button"
+                  id="add-evidence"
+                  class="secondary compact"
+                >
+                  Add entry
+                </button>
+              </div>
+              <div id="evidence-editor"></div>
+              <ul id="evidence-list" class="entries"></ul>
+            </section>
+            <p class="fine disclosure">
+              Your profile stays in this browser. Saving sends evidence to
+              OpenAI for indexing. Checking fit shares the job text with OpenAI
+              and shortlisted evidence with Jev.
+            </p>
+            <div class="actions">
+              <button type="submit" class="primary">Save profile</button>
+              <button
+                type="button"
+                id="clear-profile"
+                class="quiet danger"
+                hidden
+              >
+                Clear profile
+              </button>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
