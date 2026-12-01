@@ -221,6 +221,7 @@ export class JobView {
     }
     actions.append(
       button("Check this tab again", "quiet", () => this.analyze()),
+      button("Edit profile", "quiet", this.showProfile),
     );
     root.append(actions, matches);
     if (this.selected) this.renderResume(root);
@@ -238,7 +239,10 @@ export class JobView {
       ),
     );
     const actions = el("div", "", "actions");
-    actions.append(button("Check fit", "primary", () => this.analyze()));
+    actions.append(
+      button("Check fit", "primary", () => this.analyze()),
+      button("Edit profile", "secondary", this.showProfile),
+    );
     ready.append(lead, actions);
     root.append(ready);
   }

@@ -11,7 +11,8 @@
     <div class="shell">
       <header class="top">
         <strong class="brand"
-          ><span class="mark" aria-hidden="true"></span> Alorun</strong
+          ><img src="icons/alorun-48.png" alt="" width="30" height="30" />
+          Alorun</strong
         >
         <nav aria-label="Extension">
           <button type="button" class="tab" data-view="job">Job</button>
@@ -24,12 +25,65 @@
           <div id="job-content"></div>
         </section>
         <section id="profile-view" hidden>
-          <h1>Build your profile</h1>
+          <h1 id="profile-title" tabindex="-1">Build your profile</h1>
           <p class="intro">
-            Add the experience you want to be considered for job matches and
-            tailored résumés.
+            Use your experience to check job fit and tailor a résumé.
           </p>
           <form id="profile-form">
+            <details class="resume-import" id="resume-import">
+              <summary>AI résumé autofill</summary>
+              <div id="resume-inputs" class="fields">
+                <p class="fine">
+                  Send résumé text to OpenAI to suggest contact details,
+                  experience, and skills for your review.
+                </p>
+                <label
+                  >Résumé text<textarea
+                    id="resume-text"
+                    maxlength="28000"
+                    rows="4"
+                    placeholder="Paste your existing résumé"
+                  ></textarea>
+                </label>
+                <label
+                  >Or choose a Word or text file<input
+                    id="resume-file"
+                    type="file"
+                    accept=".docx,.txt"
+                /></label>
+                <div class="actions">
+                  <button type="button" class="primary" id="resume-extract">
+                    Find profile details
+                  </button>
+                </div>
+              </div>
+              <div id="resume-suggestions"></div>
+            </details>
+            <section class="section">
+              <div class="row between top-align">
+                <div>
+                  <h2>Experience and skills</h2>
+                  <p class="fine" id="evidence-count"></p>
+                </div>
+              </div>
+              <div class="actions manual-actions">
+                <button
+                  type="button"
+                  id="add-experience"
+                  class="secondary compact"
+                >
+                  Add experience
+                </button>
+                <button type="button" id="add-skill" class="secondary compact">
+                  Add skill
+                </button>
+                <button type="button" id="add-evidence" class="quiet">
+                  Add other entry
+                </button>
+              </div>
+              <div id="evidence-editor"></div>
+              <ul id="evidence-list" class="entries"></ul>
+            </section>
             <section class="section">
               <h2>Contact details</h2>
               <div class="fields">
@@ -66,7 +120,7 @@
               </div>
             </section>
             <section class="section">
-              <h2>Import evidence</h2>
+              <h2>Links and imports</h2>
               <div class="fields">
                 <label
                   >GitHub username or URL
@@ -127,29 +181,12 @@
                 /></label>
               </div>
             </section>
-            <section class="section">
-              <div class="row between top-align">
-                <div>
-                  <h2>Your evidence</h2>
-                  <p class="fine" id="evidence-count"></p>
-                </div>
-                <button
-                  type="button"
-                  id="add-evidence"
-                  class="secondary compact"
-                >
-                  Add entry
-                </button>
-              </div>
-              <div id="evidence-editor"></div>
-              <ul id="evidence-list" class="entries"></ul>
-            </section>
             <p class="fine disclosure">
               Your profile stays in this browser. Saving sends evidence to
               OpenAI for indexing. Checking fit shares the job text with OpenAI
               and shortlisted evidence with Jev.
             </p>
-            <div class="actions">
+            <div class="actions profile-actions">
               <button type="submit" class="primary">Save profile</button>
               <button
                 type="button"

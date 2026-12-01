@@ -8,11 +8,13 @@ import {
   type ProfileDraft,
 } from "./contracts.js";
 import { byId, button, el, perform, status } from "./ui.js";
+import { ResumeImport } from "./resume-import.js";
 
 const sourceLabels = {
   manual: "Manual",
   github: "GitHub",
   linkedin: "LinkedIn",
+  resume: "Résumé import",
 } as const;
 const maxEntries = 60;
 const emptyContact: Contact = {
@@ -65,9 +67,21 @@ export class ProfileView {
   private evidence: Evidence[] = [];
   private form = byId<HTMLFormElement>("profile-form");
   private changed: (profile: Profile | undefined) => Promise<void>;
+  private resumeImport: ResumeImport;
 
   constructor(changed: (profile: Profile | undefined) => Promise<void>) {
     this.changed = changed;
+    this.resumeImport = new ResumeImport(
+      (key) => this.input(key).value,
+      (values, evidence) => {
+        this.merge(evidence);
+        if (values.name && !this.input("name").value.trim())
+          this.input("name").value = values.name;
+        if (values.email && !this.input("email").value.trim())
+          this.input("email").value = values.email;
+        this.saveDraft();
+      },
+    );
     this.form.addEventListener("input", (event) => {
       if (
         event.target instanceof HTMLInputElement &&
@@ -76,7 +90,15 @@ export class ProfileView {
         this.saveDraft();
       }
     });
-    byId("add-evidence").addEventListener("click", () => this.edit());
+    for (const [id, kind] of [
+      ["add-experience", "experience"],
+      ["add-skill", "skill"],
+      ["add-evidence", "education"],
+    ] as const) {
+      byId(id).addEventListener("click", () =>
+        this.edit(undefined, kind, byId(id)),
+      );
+    }
     byId("github-import").addEventListener("click", () => {
       void perform("Importing public GitHub repositories…", async () => {
         const field = this.input("github");
@@ -132,6 +154,10 @@ export class ProfileView {
   }
 
   load(profile: Profile | undefined, draft?: ProfileDraft) {
+    byId("profile-title").textContent = profile
+      ? "Edit your profile"
+      : "Build your profile";
+    this.resumeImport.reset();
     const source = draft ?? profile;
     this.evidence = [...(source?.evidence ?? [])];
     for (const key of Object.keys(emptyContact) as (keyof Contact)[]) {
@@ -236,7 +262,11 @@ export class ProfileView {
     }
   }
 
-  private edit(item?: Evidence) {
+  private edit(
+    item?: Evidence,
+    initialKind: Kind = "experience",
+    opener = document.activeElement,
+  ) {
     if (!item && this.evidence.length >= maxEntries) {
       status("Your profile already has 60 entries.", true);
       return;
@@ -254,7 +284,7 @@ export class ProfileView {
       option.value = value;
       kind.append(option);
     }
-    kind.value = item?.kind ?? "experience";
+    kind.value = item?.kind ?? initialKind;
     wrap("Entry type", kind);
     const field = (label: string, value: string | undefined, max: number) => {
       const input = el("input");
@@ -306,7 +336,8 @@ export class ProfileView {
           this.renderEvidence();
           this.saveDraft();
           status();
-          byId("add-evidence").focus();
+          if (item) byId("add-evidence").focus();
+          else if (opener instanceof HTMLElement) opener.focus();
         } catch (error) {
           status(
             error instanceof Error
@@ -318,7 +349,7 @@ export class ProfileView {
       }),
       button("Cancel", "quiet", () => {
         target.replaceChildren();
-        byId("add-evidence").focus();
+        if (opener instanceof HTMLElement) opener.focus();
       }),
     );
     editor.append(actions);

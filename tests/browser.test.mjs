@@ -169,7 +169,7 @@ test(
           .getByRole("button", { name: "Save profile", exact: true })
           .click();
         await visible(status(/Add at least one/));
-        await panel.getByRole("button", { name: "Add entry" }).click();
+        await panel.getByRole("button", { name: "Add experience" }).click();
         await panel
           .getByLabel("Title", { exact: true })
           .fill("Platform Engineer");
@@ -207,8 +207,11 @@ test(
         await panel.reload();
         await visible(panel.getByRole("heading", { name: "Check this job" }));
         await panel
-          .getByRole("button", { name: "Profile", exact: true })
+          .getByRole("button", { name: "Edit profile", exact: true })
           .click();
+        await visible(
+          panel.getByRole("heading", { name: "Edit your profile" }),
+        );
         assert.equal(
           await panel.getByLabel("Full name").inputValue(),
           "Zoë Example",
@@ -402,6 +405,61 @@ test(
         await visible(status(/no readable job description/i));
       },
     );
+
+    await t.test("manual skills and selective AI résumé autofill", async () => {
+      await panel.getByRole("button", { name: "Profile", exact: true }).click();
+      await panel.getByRole("button", { name: "Add skill" }).click();
+      assert.equal(await panel.getByLabel("Entry type").inputValue(), "skill");
+      await panel.getByLabel("Title", { exact: true }).fill("Rust");
+      await panel.getByRole("button", { name: "Add to profile" }).click();
+      const entries = panel.locator("#evidence-list");
+      await visible(entries.getByText("Rust", { exact: true }));
+      await panel.getByText("AI résumé autofill", { exact: true }).click();
+      const resumeText =
+        "Avery Example\nresume@fixture.test\nData Analyst at River Works\n2023–2025\nSkills: SQL, Google Sheets.";
+      await panel.locator("#resume-file").setInputFiles({
+        name: "resume.txt",
+        mimeType: "text/plain",
+        buffer: Buffer.from(resumeText),
+      });
+      await panel.getByRole("button", { name: "Find profile details" }).click();
+      const suggestions = panel.locator("#resume-suggestions");
+      await visible(
+        suggestions.getByRole("checkbox", { name: /Data Analyst/ }),
+      );
+      assert.equal(await suggestions.getByText("Invented a cure").count(), 0);
+      assert.equal(
+        await suggestions.getByText("resume@fixture.test").count(),
+        0,
+      );
+      assert.equal(await entries.getByText("Data Analyst").count(), 0);
+      await suggestions
+        .getByRole("checkbox", { name: /Data Analyst/ })
+        .uncheck();
+      const screenshots = resolve("test-results");
+      mkdirSync(screenshots, { recursive: true });
+      await panel.screenshot({ path: join(screenshots, "resume-import.png") });
+      await panel
+        .getByRole("button", { name: "Add selected to draft" })
+        .click();
+      await visible(entries.getByText("SQL", { exact: true }));
+      assert.equal(await entries.getByText("Data Analyst").count(), 0);
+      assert.equal(
+        await panel.getByLabel("Full name").inputValue(),
+        "Zoë Example",
+      );
+      await panel.getByRole("button", { name: "Edit SQL" }).click();
+      await panel.getByLabel("Title", { exact: true }).fill("SQL reporting");
+      await panel.getByRole("button", { name: "Update entry" }).click();
+      await panel
+        .getByRole("button", { name: "Save profile", exact: true })
+        .click();
+      await visible(panel.getByRole("heading", { name: "Check this job" }));
+      await panel
+        .getByRole("button", { name: "Edit profile", exact: true })
+        .click();
+      await visible(entries.getByText("SQL reporting", { exact: true }));
+    });
 
     await t.test("clear profile and narrow layout", async () => {
       await panel.getByRole("button", { name: "Profile", exact: true }).click();

@@ -7,7 +7,13 @@ export const kinds = {
 } as const;
 
 export type Kind = keyof typeof kinds;
-export type Source = "manual" | "github" | "linkedin";
+export type Source = "manual" | "github" | "linkedin" | "resume";
+
+export interface ResumeSuggestions {
+  name: string;
+  email: string;
+  evidence: Evidence[];
+}
 
 export interface Evidence {
   id: string;

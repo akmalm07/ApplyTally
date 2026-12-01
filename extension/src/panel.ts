@@ -17,7 +17,12 @@ function show(view: View) {
   byId("profile-view").hidden = view !== "profile";
 }
 
-const jobView = new JobView(() => show("profile"));
+const jobView = new JobView(() => {
+  show("profile");
+  status();
+  window.scrollTo(0, 0);
+  byId("profile-title").focus();
+});
 const profileView = new ProfileView(async (profile) => {
   if (profile) await chrome.storage.local.set({ profile });
   else await chrome.storage.local.remove("profile");
