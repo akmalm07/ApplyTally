@@ -1,0 +1,23 @@
+{
+  "name": "alorun",
+  "version": "1.0.0",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "npm run build && npm run test:browser",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "format:check": "prettier --check extension tests scripts",
+    "test:browser": "node --test tests/browser.test.mjs"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/chrome": "0.3.9",
+    "playwright": "1.65.1",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
+  }
+}
