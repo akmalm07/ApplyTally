@@ -1,6 +1,6 @@
 # Alorun extension
 
-The toolbar popup is an operating surface. Use a warm paper background, ink, thin dividers, and a deep green reserved for the active route, fit signal and primary action. A compact header anchors two destinations, Job and Profile. Form fields are standard controls with visible labels. Job evidence reads in a single column. The score is paired with requirement-level sources and gaps. Resume and autofill review disclose exact content before writing.
+The toolbar popup uses a cool green-tinted background, white controls, and pine-green actions that echo the Alorun mark. A compact header gives access to Job, Résumés, and Profile. Form fields use visible labels. Job evidence reads in a single column, with requirement-level sources and gaps next to the score. Résumé and autofill reviews show the content before writing.
 
 The popup targets a 452 px width, fits narrower viewports, and keeps the header visible while scrolling. Use the system font, prominent job and profile headings, and tabular score numerals. Use focus rings, sufficient contrast, and short transitions that respect reduced motion. The extension has no decorative imagery or remote assets.
 
