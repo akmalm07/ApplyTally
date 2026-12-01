@@ -206,11 +206,16 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 		Page     Page
 		Evidence []Evidence
 		Index    Index
+		Resumes  []ResumeCandidate
 	}
 	if !decode(w, r, &input, 1500000) {
 		return
 	}
 	if err := validateEvidence(input.Evidence); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	if err := validateResumeCandidates(input.Resumes); err != nil {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
@@ -238,7 +243,11 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 	for i, req := range job.Requirements {
 		queries[i] = req.Text
 	}
-	vectors, err := s.models.embed(r.Context(), queries)
+	resumeTexts := make([]string, len(input.Resumes))
+	for i, resume := range input.Resumes {
+		resumeTexts[i] = resume.text()
+	}
+	vectors, err := s.models.embed(r.Context(), append(queries, resumeTexts...))
 	if err != nil {
 		writeError(w, http.StatusBadGateway, errProvider)
 		return
@@ -256,7 +265,11 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	writeJSON(w, http.StatusOK, Analysis{Job: job, FitScore: score, Matches: matches, Ranks: ids})
+	analysis := Analysis{Job: job, FitScore: score, Matches: matches, Ranks: ids}
+	if len(input.Resumes) > 0 {
+		analysis.Resume = recommendResume(job, input.Resumes, resumeTexts, vectors[len(queries):], vectors[:len(queries)], ranked)
+	}
+	writeJSON(w, http.StatusOK, analysis)
 }
 
 func (s *server) resume(w http.ResponseWriter, r *http.Request) {
@@ -275,8 +288,8 @@ func (s *server) resume(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err)
 		return
 	}
-	if len(input.Evidence) > 8 {
-		writeError(w, http.StatusBadRequest, errors.New("Select up to 8 résumé entries."))
+	if len(input.Evidence) > maxVersionEntries {
+		writeError(w, http.StatusBadRequest, errors.New("Select up to 20 résumé entries."))
 		return
 	}
 	data, err := buildResume(input.Contact, input.Evidence)

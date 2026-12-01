@@ -73,10 +73,11 @@ type Match struct {
 }
 
 type Analysis struct {
-	Job      Job      `json:"job"`
-	FitScore int      `json:"fitScore"`
-	Matches  []Match  `json:"matches"`
-	Ranks    []string `json:"ranks"`
+	Job      Job                   `json:"job"`
+	FitScore int                   `json:"fitScore"`
+	Matches  []Match               `json:"matches"`
+	Ranks    []string              `json:"ranks"`
+	Resume   *ResumeRecommendation `json:"resume,omitempty"`
 }
 
 var validID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")

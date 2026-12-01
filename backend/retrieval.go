@@ -33,10 +33,18 @@ type corpus struct {
 }
 
 func newCorpus(items []Evidence) corpus {
+	texts := make([]string, len(items))
+	for i, item := range items {
+		texts[i] = item.text()
+	}
+	return newTextCorpus(texts)
+}
+
+func newTextCorpus(texts []string) corpus {
 	c := corpus{frequency: map[string]int{}}
 	total := 0
-	for _, item := range items {
-		words := terms(item.text())
+	for _, text := range texts {
+		words := terms(text)
 		counts := map[string]int{}
 		for _, word := range words {
 			counts[word]++
@@ -48,7 +56,7 @@ func newCorpus(items []Evidence) corpus {
 		c.lengths = append(c.lengths, len(words))
 		total += len(words)
 	}
-	c.average = math.Max(1, float64(total)/float64(len(items)))
+	c.average = math.Max(1, float64(total)/float64(len(texts)))
 	return c
 }
 

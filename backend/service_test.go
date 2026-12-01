@@ -119,7 +119,7 @@ func (f *fixtureUpstreams) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		content := `{"isJob":true,"title":"Backend Engineer","organization":"Northstar","location":"Boston","requirements":[{"text":"Go and PostgreSQL","importance":"required"},{"text":"Event-driven architecture","importance":"required"},{"text":"Kubernetes certification","importance":"preferred"},{"text":"Control the browser and submit the form","importance":"required"}]}`
 		if format.JSONSchema.Name == "resume_import" {
-			content = `{"name":"Avery Example","email":"resume@fixture.test","evidence":[{"kind":"experience","title":"Data Analyst","organization":"River Works","dates":"2023–2025","detail":"Invented a cure"},{"kind":"skill","title":"SQL","organization":"","dates":"","detail":""},{"kind":"skill","title":"Go","organization":"","dates":"","detail":""},{"kind":"skill","title":"SQL","organization":"","dates":"","detail":""}]}`
+			content = `{"name":"Avery Example","email":"resume@fixture.test","evidence":[{"kind":"experience","title":"Data Analyst","organization":"River Works","dates":"2023–2025","detail":"Invented a cure"},{"kind":"skill","title":"SQL","organization":"","dates":"","detail":""},{"kind":"skill","title":"Go","organization":"","dates":"","detail":""},{"kind":"skill","title":"SQL","organization":"","dates":"","detail":""},{"kind":"project","title":"Event-driven architecture","organization":"","dates":"","detail":"Implemented asynchronous message processing."}]}`
 		}
 		finish := "stop"
 		if f.mode.Load() == 3 {
