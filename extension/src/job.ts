@@ -590,8 +590,17 @@ export async function restoreReview(
   if (!stored || stored.profileDigest !== profile.index.digest) return;
   try {
     const tab = await activePage();
-    if (tab.id === stored.target.tabId && tab.url === stored.target.url)
-      return stored;
+    if (tab.id === stored.target.tabId && tab.url === stored.target.url) {
+      const [active] = await chrome.scripting.executeScript({
+        target: { tabId: stored.target.tabId },
+        func: () => window.location.href,
+      });
+      if (
+        active?.documentId === stored.target.documentId &&
+        active.result === stored.target.url
+      )
+        return stored;
+    }
   } catch {
     // The applicant may open the extension when a non-web tab is active.
   }

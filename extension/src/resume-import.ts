@@ -182,20 +182,23 @@ export class ResumeImport {
       if (original.name !== "Alorun-imported-resume.txt")
         name.value = original.name.replace(/\.[^.]+$/, "").slice(0, 80);
       label.append(name);
-      library.append(
-        label,
-        button("Save as résumé version", "secondary", () => {
-          void perform("Saving résumé version…", async () => {
-            const evidence = entries
-              .filter(({ checked }) => checked.checked)
-              .map(({ evidence }) => evidence);
-            await saveImportedResume(name.value, evidence, original);
-            this.reset();
-            await this.savedVersion();
-            status("Résumé version saved in your library.");
-          });
-        }),
-      );
+      const save = button("Save as résumé version", "secondary", () => {
+        void perform("Saving résumé version…", async () => {
+          const evidence = entries
+            .filter(({ checked }) => checked.checked)
+            .map(({ evidence }) => evidence);
+          await saveImportedResume(name.value, evidence, original);
+          this.reset();
+          await this.savedVersion();
+          status("Résumé version saved in your library.");
+        });
+      });
+      name.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" || event.isComposing) return;
+        event.preventDefault();
+        save.click();
+      });
+      library.append(label, save);
       this.review.append(library);
     }
     status();

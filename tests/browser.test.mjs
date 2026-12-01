@@ -25,29 +25,10 @@ const csv = Buffer.from(
   "School Name,Degree Name,Start Date,End Date,Notes\nExample Conservatory,Bachelor of Music,2018,2022,Classical piano performance\n",
 );
 
-const listing = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Backend Engineer</title>
-<main><h1>Backend Engineer</h1><p>Northstar in Boston</p>
-<section id="job-description"><h2>Qualifications</h2><p>Go and PostgreSQL</p>
-<p>Event-driven architecture</p><p>Kubernetes certification</p>
-<p hidden>Private form contents</p></section>
-<form id="job-application" aria-label="Application form">
-<label>First name <input autocomplete="given-name" id="given"></label>
-<label>Last name <input autocomplete="family-name" id="family"></label>
-<label>Email address <input type="email" id="email"></label>
-<label>Phone number <input type="tel" id="phone" value="Existing"></label>
-<label>LinkedIn profile <input type="url" id="linkedin"></label>
-<label>Résumé <input id="resume" type="file" accept=".docx"></label>
-<label>Cover letter <input id="cover" type="file" accept=".docx"></label>
-<label>Password <input id="password" type="password" value="Private form contents"></label>
-<label>Gender <input id="gender"></label><input id="hidden" hidden name="portfolio">
-<label>I agree <input id="agree" type="checkbox"></label><button>Submit application</button>
-</form>
-<form id="mailing-list"><label>Email <input type="email" id="newsletter"></label></form>
-</main>
-<script>
-document.addEventListener("submit", event => { event.preventDefault(); document.body.dataset.submitted = "yes"; });
-document.getElementById("given").addEventListener("input", () => { document.body.dataset.inputObserved = "yes"; });
-</script></html>`;
+const listing = readFileSync(
+  new URL("./fixtures/job.html", import.meta.url),
+  "utf8",
+);
 
 const structured = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Open roles</title>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Northstar"},{"@type":"JobPosting","title":"Backend Engineer","hiringOrganization":{"name":"Northstar"},"jobLocation":{"address":{"addressLocality":"Boston"}},"description":"<p>We are hiring for our platform team. This is a full-time opening for a backend engineer.</p><p>Go and PostgreSQL</p><p>Event-driven architecture</p><p>Kubernetes certification</p>"}]}</script>
@@ -374,6 +355,35 @@ test(
         await panel.getByRole("button", { name: "Approve & fill" }).click();
         await visible(status(/form changed or approval expired/i));
         assert.equal(await page.locator("#given").inputValue(), "");
+        for (const [selector, attribute, value] of [
+          ["#email", "form", "mailing-list"],
+          ["#job-application", "action", "/different-destination"],
+        ]) {
+          await panel.getByRole("button", { name: "Review autofill" }).click();
+          await visible(panel.getByRole("button", { name: "Approve & fill" }));
+          await page
+            .locator(selector)
+            .evaluate(
+              (element, [name, next]) => element.setAttribute(name, next),
+              [attribute, value],
+            );
+          await panel.getByRole("button", { name: "Approve & fill" }).click();
+          await visible(status(/form changed or approval expired/i));
+          assert.equal(await page.locator("#given").inputValue(), "");
+          assert.equal(await page.locator("#email").inputValue(), "");
+          assert.equal(
+            await page
+              .locator("#resume")
+              .evaluate((element) => element.files.length),
+            0,
+          );
+          await page
+            .locator(selector)
+            .evaluate(
+              (element, name) => element.removeAttribute(name),
+              attribute,
+            );
+        }
         await panel.getByRole("button", { name: "Review autofill" }).click();
         await visible(panel.getByRole("button", { name: "Approve & fill" }));
         await page.goto(`${base}/other`);
@@ -385,16 +395,47 @@ test(
     );
 
     await t.test(
+      "reopened reviews require the same document even at the same URL",
+      async () => {
+        await page.goto(`${base}/job`);
+        await setActive("job");
+        await panel
+          .getByRole("button", { name: "Check this tab again" })
+          .click();
+        await visible(
+          panel.getByRole("button", { name: "Continue to résumé" }),
+        );
+        await panel.reload();
+        await visible(
+          panel.getByRole("button", { name: "Continue to résumé" }),
+        );
+        await page.reload();
+        await setActive("job");
+        await panel.reload();
+        await visible(
+          panel.getByRole("button", { name: "Check fit", exact: true }),
+        );
+      },
+    );
+
+    await t.test(
       "structured JobPosting, missing form and no-description error",
       async () => {
         await page.goto(`${base}/structured`);
         await setActive("structured");
         await panel
-          .getByRole("button", { name: "Check this tab again" })
+          .getByRole("button", { name: "Check fit", exact: true })
           .click();
         await visible(panel.getByRole("heading", { name: "Backend Engineer" }));
         await visible(panel.getByText("Northstar · Boston"));
         await panel.getByRole("button", { name: "Continue to résumé" }).click();
+        await page.evaluate(() => {
+          const unrelated = document.createElement("form");
+          unrelated.id = "contact";
+          unrelated.innerHTML =
+            '<label>Full name <input autocomplete="name"></label><label>Email <input type="email" name="email"></label>';
+          document.body.append(unrelated);
+        });
         await panel.getByRole("button", { name: "Review autofill" }).click();
         await visible(status(/could not identify one application form/i));
         await page.goto(`${base}/blank`);
@@ -476,10 +517,9 @@ test(
           await panel
             .getByRole("button", { name: "Find profile details" })
             .click();
-          await panel.getByLabel("Résumé version name").fill(name);
-          await panel
-            .getByRole("button", { name: "Save as résumé version" })
-            .click();
+          const versionName = panel.getByLabel("Résumé version name");
+          await versionName.fill(name);
+          await versionName.press("Enter");
           await visible(panel.getByRole("heading", { name, exact: true }));
         };
         const analytics =

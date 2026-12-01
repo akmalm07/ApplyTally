@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>Backend Engineer</title>
+  <main>
+    <h1>Backend Engineer</h1>
+    <p>Northstar in Boston</p>
+    <section id="job-description">
+      <h2>Qualifications</h2>
+      <p>Go and PostgreSQL</p>
+      <p>Event-driven architecture</p>
+      <p>Kubernetes certification</p>
+      <p hidden>Private form contents</p>
+    </section>
+    <form id="job-application" aria-label="Application form">
+      <label>First name <input autocomplete="given-name" id="given" /></label>
+      <label>Last name <input autocomplete="family-name" id="family" /></label>
+      <label>Email address <input type="email" id="email" /></label>
+      <label
+        >Phone number <input type="tel" id="phone" value="Existing"
+      /></label>
+      <label>LinkedIn profile <input type="url" id="linkedin" /></label>
+      <label>Résumé <input id="resume" type="file" accept=".docx" /></label>
+      <label
+        >Cover letter <input id="cover" type="file" accept=".docx"
+      /></label>
+      <label
+        >Password
+        <input id="password" type="password" value="Private form contents"
+      /></label>
+      <label>Gender <input id="gender" /></label
+      ><input id="hidden" hidden name="portfolio" />
+      <label>I agree <input id="agree" type="checkbox" /></label
+      ><button>Submit application</button>
+    </form>
+    <form id="mailing-list">
+      <label>Email <input type="email" id="newsletter" /></label>
+    </form>
+  </main>
+  <script>
+    document.addEventListener("submit", (event) => {
+      event.preventDefault();
+      document.body.dataset.submitted = "yes";
+    });
+    document.getElementById("given").addEventListener("input", () => {
+      document.body.dataset.inputObserved = "yes";
+    });
+  </script>
+</html>

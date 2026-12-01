@@ -22,13 +22,15 @@ export function fillPage(action: FillAction): FillResult {
   type Plan = {
     url: string;
     deadline: number;
+    group: HTMLElement | null;
+    destination: string;
     entries: Planned[];
     resume: Extract<FillAction, { kind: "review" }>["resume"];
   };
   const world = globalThis as typeof globalThis & {
     alorunApplicationPlan?: Map<string, Plan>;
   };
-  const plans = (world.alorunApplicationPlan ??= new Map());
+  const plans = (world.alorunApplicationPlan ??= new Map<string, Plan>());
   const failure = (message: string): FillResult => ({ kind: "error", message });
   if (window.location.href !== action.url) {
     return failure(
@@ -175,13 +177,30 @@ export function fillPage(action: FillAction): FillResult {
     if (key) return { node, label: label || node.name || key, key };
   }
 
-  function current(entry: Planned): boolean {
+  function owner(node: HTMLInputElement): HTMLElement | null {
+    return node.form ?? node.closest<HTMLElement>('[role="form"]');
+  }
+
+  function destination(group: HTMLElement | null): string {
+    if (!(group instanceof HTMLFormElement)) return "";
+    const action = group.getAttribute("action") || window.location.href;
+    const url = URL.parse(action, document.baseURI)?.href ?? action;
+    return JSON.stringify([
+      url,
+      group.getAttribute("method"),
+      group.getAttribute("target"),
+    ]);
+  }
+
+  function current(entry: Planned, plan: Plan): boolean {
     const verified = inspect(entry.node);
     return (
       window.location.href === action.url &&
       !!verified &&
       verified.label === entry.label &&
       verified.key === entry.key &&
+      owner(entry.node) === plan.group &&
+      destination(plan.group) === plan.destination &&
       (entry.key === "resume" ||
         entry.node.maxLength < 0 ||
         entry.value.length <= entry.node.maxLength)
@@ -211,7 +230,7 @@ export function fillPage(action: FillAction): FillResult {
           value.length > node.maxLength)
       )
         continue;
-      const group = node.form ?? node.closest<HTMLElement>('[role="form"]');
+      const group = owner(node);
       const items = groups.get(group) ?? [];
       items.push({ ...entry, value });
       groups.set(group, items);
@@ -228,16 +247,18 @@ export function fillPage(action: FillAction): FillResult {
             .join(" "),
         );
         const file = entries.some((entry) => entry.key === "resume");
-        const contact =
-          entries.some((entry) =>
-            ["name", "given", "family"].includes(entry.key),
-          ) && entries.some((entry) => entry.key === "email");
         const application = /\b(application|apply|candidate|applicant)\b/.test(
           hint,
         );
+        const unrelated =
+          /\b(contact|login|newsletter|subscribe|mailing list|search)\b/.test(
+            hint,
+          );
         const score =
-          (file ? 8 : 0) + (application ? 4 : 0) + (group && contact ? 2 : 0);
-        return { entries, score };
+          unrelated && !application
+            ? 0
+            : (file ? 8 : 0) + (application ? 4 : 0);
+        return { entries, group, score };
       })
       .filter((group) => group.score > 0)
       .sort((a, b) => b.score - a.score);
@@ -257,6 +278,8 @@ export function fillPage(action: FillAction): FillResult {
     plans.set(token, {
       url: action.url,
       deadline: Date.now() + 120000,
+      group: best.group,
+      destination: destination(best.group),
       entries,
       resume: action.resume,
     });
@@ -275,7 +298,7 @@ export function fillPage(action: FillAction): FillResult {
     !plan ||
     plan.url !== action.url ||
     Date.now() > plan.deadline ||
-    !plan.entries.every(current)
+    !plan.entries.every((entry) => current(entry, plan))
   ) {
     return failure(
       "The form changed or approval expired. Review autofill again.",
@@ -292,7 +315,7 @@ export function fillPage(action: FillAction): FillResult {
     (a, b) => Number(a.key === "resume") - Number(b.key === "resume"),
   );
   for (const entry of entries) {
-    if (!current(entry)) {
+    if (!current(entry, plan)) {
       skipped.push(entry.label);
       continue;
     }
