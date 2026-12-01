@@ -85,6 +85,7 @@ func newServer(models modelProvider, github gitHubImporter, origin string) http.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, map[string]bool{"ok": true}) })
 	mux.HandleFunc("POST /v1/import/github", s.importGitHub)
 	mux.HandleFunc("POST /v1/import/linkedin", s.importLinkedIn)
+	mux.HandleFunc("POST /v1/import/resume", s.importResume)
 	mux.HandleFunc("POST /v1/index", s.index)
 	mux.HandleFunc("POST /v1/analyze", s.analyze)
 	mux.HandleFunc("POST /v1/resume", s.resume)
