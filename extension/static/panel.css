@@ -161,6 +161,15 @@ h3 {
 .profile-actions {
   justify-content: space-between;
 }
+.version {
+  overflow-wrap: anywhere;
+}
+.version h2 {
+  margin-bottom: 4px;
+}
+.version .fine {
+  margin-top: 4px;
+}
 .disclosure {
   margin: 19px 0 14px;
 }

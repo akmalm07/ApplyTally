@@ -6,6 +6,7 @@ import type {
   Profile,
   Analysis,
   ResumeSuggestions,
+  ResumeCandidate,
 } from "./contracts.js";
 
 const base = "http://127.0.0.1:3210/v1";
@@ -57,12 +58,17 @@ export const api = {
   ): Promise<ResumeSuggestions> {
     return (await request("/import/resume", input)).json();
   },
-  async analyze(page: Posting, profile: Profile): Promise<Analysis> {
+  async analyze(
+    page: Posting,
+    profile: Profile,
+    resumes: ResumeCandidate[] = [],
+  ): Promise<Analysis> {
     return (
       await request("/analyze", {
         page,
         evidence: profile.evidence,
         index: profile.index,
+        resumes: resumes.map(({ id, evidence }) => ({ id, evidence })),
       })
     ).json();
   },

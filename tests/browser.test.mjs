@@ -461,6 +461,85 @@ test(
       await visible(entries.getByText("SQL reporting", { exact: true }));
     });
 
+    await t.test(
+      "version library ranks originals and saves a tailored copy once",
+      async () => {
+        await panel
+          .getByRole("button", { name: "Résumés", exact: true })
+          .click();
+        await visible(panel.getByRole("heading", { name: "Résumé library" }));
+        const addVersion = async (name, text) => {
+          await panel
+            .getByRole("button", { name: "Add résumé version" })
+            .click();
+          await panel.getByLabel("Résumé text", { exact: true }).fill(text);
+          await panel
+            .getByRole("button", { name: "Find profile details" })
+            .click();
+          await panel.getByLabel("Résumé version name").fill(name);
+          await panel
+            .getByRole("button", { name: "Save as résumé version" })
+            .click();
+          await visible(panel.getByRole("heading", { name, exact: true }));
+        };
+        const analytics =
+          "Avery Example\nData Analyst at River Works\n2023–2025\nSkills: SQL.";
+        await addVersion("Analytics résumé", analytics);
+        await addVersion(
+          "Systems résumé",
+          "Systems projects\nEvent-driven architecture\nImplemented asynchronous message processing.",
+        );
+        const [original] = await Promise.all([
+          panel.waitForEvent("download"),
+          panel
+            .locator("#resume-library article")
+            .filter({ hasText: "Analytics résumé" })
+            .getByRole("button", { name: "Download original" })
+            .click(),
+        ]);
+        assert.equal(await readFile(await original.path(), "utf8"), analytics);
+        await panel.getByRole("button", { name: "Job", exact: true }).click();
+        await page.goto(`${base}/job`);
+        await setActive("job");
+        await panel
+          .getByRole("button", { name: "Check fit", exact: true })
+          .click();
+        await visible(
+          panel.getByRole("heading", { name: "Tailored résumé", exact: true }),
+        );
+        await visible(panel.getByText("Based on Systems résumé"));
+        await panel.getByRole("button", { name: "Continue to résumé" }).click();
+        assert.equal(
+          await panel
+            .getByRole("checkbox", { name: /Platform Engineer/ })
+            .isChecked(),
+          true,
+        );
+        assert.equal(
+          await panel
+            .getByRole("checkbox", { name: /Event-driven architecture/ })
+            .isChecked(),
+          true,
+        );
+        await panel
+          .getByRole("button", { name: "Check this tab again" })
+          .click();
+        await visible(
+          panel.getByRole("button", { name: "Continue to résumé" }),
+        );
+        await panel
+          .getByRole("button", { name: "Open résumé library" })
+          .click();
+        assert.equal(await panel.locator("#resume-library article").count(), 3);
+        const screenshots = resolve("test-results");
+        mkdirSync(screenshots, { recursive: true });
+        await panel.evaluate(() => window.scrollTo(0, 0));
+        await panel.screenshot({
+          path: join(screenshots, "resume-library.png"),
+        });
+      },
+    );
+
     await t.test("clear profile and narrow layout", async () => {
       await panel.getByRole("button", { name: "Profile", exact: true }).click();
       await panel.setViewportSize({ width: 320, height: 560 });

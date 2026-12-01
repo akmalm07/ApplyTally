@@ -69,7 +69,10 @@ export class ProfileView {
   private changed: (profile: Profile | undefined) => Promise<void>;
   private resumeImport: ResumeImport;
 
-  constructor(changed: (profile: Profile | undefined) => Promise<void>) {
+  constructor(
+    changed: (profile: Profile | undefined) => Promise<void>,
+    savedVersion: () => Promise<void>,
+  ) {
     this.changed = changed;
     this.resumeImport = new ResumeImport(
       (key) => this.input(key).value,
@@ -81,6 +84,7 @@ export class ProfileView {
           this.input("email").value = values.email;
         this.saveDraft();
       },
+      savedVersion,
     );
     this.form.addEventListener("input", (event) => {
       if (

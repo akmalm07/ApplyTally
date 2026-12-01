@@ -70,6 +70,37 @@ export interface Analysis {
   fitScore: number;
   matches: { requirement: Requirement; evidenceIds: string[] }[];
   ranks: string[];
+  resume?: {
+    bestId: string;
+    coverage: number;
+    needsTailoring: boolean;
+    tailored?: Evidence[];
+  };
+}
+
+export interface OriginalResume {
+  name: string;
+  data: string;
+  format: "text" | "docx";
+}
+
+export interface ResumeVersion {
+  id: string;
+  name: string;
+  evidence: Evidence[];
+  createdAt: string;
+  original?: OriginalResume;
+  tailoredFor?: string;
+  tailoredFrom?: string;
+}
+
+export type ResumeCandidate = Pick<ResumeVersion, "id" | "evidence">;
+
+export interface ResumeSelection extends ResumeCandidate {
+  name: string;
+  tailored: boolean;
+  saved: boolean;
+  baseName?: string;
 }
 
 interface Requirement {
@@ -87,6 +118,7 @@ export interface Review {
   target: Target;
   profileDigest: string;
   analysis: Analysis;
+  resumeSelection?: ResumeSelection;
 }
 
 export interface ResumeFile {

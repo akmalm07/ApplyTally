@@ -16,6 +16,7 @@
         >
         <nav aria-label="Extension">
           <button type="button" class="tab" data-view="job">Job</button>
+          <button type="button" class="tab" data-view="resumes">Résumés</button>
           <button type="button" class="tab" data-view="profile">Profile</button>
         </nav>
       </header>
@@ -23,6 +24,16 @@
       <main id="main" aria-busy="true">
         <section id="job-view" hidden>
           <div id="job-content"></div>
+        </section>
+        <section id="resumes-view" hidden>
+          <h1>Résumé library</h1>
+          <p class="intro" id="resume-library-count"></p>
+          <div class="actions">
+            <button type="button" id="add-resume-version" class="primary">
+              Add résumé version
+            </button>
+          </div>
+          <div id="resume-library"></div>
         </section>
         <section id="profile-view" hidden>
           <h1 id="profile-title" tabindex="-1">Build your profile</h1>

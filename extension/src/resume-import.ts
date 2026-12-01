@@ -1,7 +1,12 @@
 import { api } from "./api.js";
-import type { Evidence, ResumeSuggestions } from "./contracts.js";
+import type {
+  Evidence,
+  OriginalResume,
+  ResumeSuggestions,
+} from "./contracts.js";
 import { kinds } from "./contracts.js";
 import { byId, button, el, perform, status } from "./ui.js";
+import { saveImportedResume } from "./resume-library.js";
 
 type IdentityField = "name" | "email";
 const identityLabels: Record<IdentityField, string> = {
@@ -22,12 +27,18 @@ export class ResumeImport {
       values: Partial<Record<IdentityField, string>>,
       evidence: Evidence[],
     ) => void,
+    private readonly savedVersion: () => Promise<void>,
   ) {
     byId("resume-extract").addEventListener("click", () => {
       void perform("Reading your résumé…", async () => {
-        const suggestions = await api.resumeSuggestions(await this.readInput());
+        const original = await this.readInput();
+        const suggestions = await api.resumeSuggestions(
+          original.format === "docx"
+            ? { document: original.data }
+            : { text: original.data.trim() },
+        );
         this.text.value = this.file.value = "";
-        this.showReview(suggestions);
+        this.showReview(suggestions, original);
       });
     });
   }
@@ -39,7 +50,7 @@ export class ResumeImport {
     this.review.replaceChildren();
   }
 
-  private async readInput(): Promise<{ text: string } | { document: string }> {
+  private async readInput(): Promise<OriginalResume> {
     const text = this.text.value.trim();
     const file = this.file.files?.[0];
     if (file && text)
@@ -52,19 +63,26 @@ export class ResumeImport {
       for (let offset = 0; offset < bytes.length; offset += 8192) {
         binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
       }
-      return { document: btoa(binary) };
+      return { name: file.name, data: btoa(binary), format: "docx" };
     }
     if (file && (!/\.txt$/i.test(file.name) || file.size > 28000)) {
       throw new Error("Choose a Word or plain text résumé.");
     }
-    const value = (file ? await file.text() : text).trim();
-    if (value.length < 30 || new TextEncoder().encode(value).length > 28000) {
+    const value = file ? await file.text() : this.text.value;
+    if (
+      value.trim().length < 30 ||
+      new TextEncoder().encode(value).length > 28000
+    ) {
       throw new Error("Paste or choose readable résumé text under 28 KB.");
     }
-    return { text: value };
+    return {
+      name: file?.name ?? "Alorun-imported-resume.txt",
+      data: value,
+      format: "text",
+    };
   }
 
-  private showReview(suggestions: ResumeSuggestions) {
+  private showReview(suggestions: ResumeSuggestions, original: OriginalResume) {
     const list = el("div", "", "resume-choices");
     const checks: { checked: HTMLInputElement; key: IdentityField }[] = [];
     const entries: { checked: HTMLInputElement; evidence: Evidence }[] = [];
@@ -156,6 +174,30 @@ export class ResumeImport {
       }),
     );
     this.review.append(actions);
+    if (entries.length) {
+      const library = el("div", "", "section fields");
+      const label = el("label", "Résumé version name");
+      const name = el("input");
+      name.maxLength = 80;
+      if (original.name !== "Alorun-imported-resume.txt")
+        name.value = original.name.replace(/\.[^.]+$/, "").slice(0, 80);
+      label.append(name);
+      library.append(
+        label,
+        button("Save as résumé version", "secondary", () => {
+          void perform("Saving résumé version…", async () => {
+            const evidence = entries
+              .filter(({ checked }) => checked.checked)
+              .map(({ evidence }) => evidence);
+            await saveImportedResume(name.value, evidence, original);
+            this.reset();
+            await this.savedVersion();
+            status("Résumé version saved in your library.");
+          });
+        }),
+      );
+      this.review.append(library);
+    }
     status();
   }
 }

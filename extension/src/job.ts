@@ -11,6 +11,11 @@ import {
   type Target,
 } from "./contracts.js";
 import { fillPage } from "./fill.js";
+import {
+  chooseResume,
+  loadResumeLibrary,
+  saveDownload,
+} from "./resume-library.js";
 import { byId, button, el, perform, status } from "./ui.js";
 
 const maxSelected = 8;
@@ -122,7 +127,10 @@ export class JobView {
   private filter = "";
   private approval = 0;
 
-  constructor(private readonly showProfile: () => void) {}
+  constructor(
+    private readonly showProfile: () => void,
+    private readonly showLibrary: () => void,
+  ) {}
 
   load(profile: Profile | undefined, review?: Review) {
     this.profile = profile;
@@ -157,7 +165,7 @@ export class JobView {
       this.renderReady(root);
       return;
     }
-    const { analysis, target } = this.review;
+    const { analysis, target, resumeSelection } = this.review;
     const domain = new URL(target.url).hostname;
     root.append(el("h1", analysis.job.title));
     const metadata = [analysis.job.organization, analysis.job.location]
@@ -182,6 +190,29 @@ export class JobView {
       el("p", "Based on the experience in your profile.", "fine"),
     );
     root.append(score);
+    if (analysis.resume && resumeSelection) {
+      const result = el("section", "", "section version");
+      const best = el(
+        "h2",
+        resumeSelection.tailored ? "Tailored résumé" : "Best saved résumé",
+      );
+      const message = resumeSelection.tailored
+        ? resumeSelection.saved
+          ? "Your tailored copy is in the résumé library."
+          : "Your library is full. You can still review and download this copy."
+        : analysis.resume.needsTailoring
+          ? `Estimated coverage ${analysis.resume.coverage}%. Your saved evidence did not yield a different version.`
+          : `Estimated coverage ${analysis.resume.coverage}% of job requirements.`;
+      result.append(
+        best,
+        el("p", resumeSelection.name),
+        el("p", message, "fine"),
+      );
+      if (resumeSelection.baseName)
+        result.append(el("p", `Based on ${resumeSelection.baseName}`, "fine"));
+      result.append(button("Open résumé library", "quiet", this.showLibrary));
+      root.append(result);
+    }
 
     const items = new Map(this.profile.evidence.map((item) => [item.id, item]));
     const matches = el("section", "", "section");
@@ -213,7 +244,11 @@ export class JobView {
     if (!this.selected) {
       actions.append(
         button("Continue to résumé", "primary", () => {
-          this.selected = new Set(analysis.ranks.slice(0, 5));
+          this.selected = new Set(
+            resumeSelection
+              ? resumeSelection.evidence.map(({ id }) => id)
+              : analysis.ranks.slice(0, 5),
+          );
           this.render();
           byId("resume-heading").focus();
         }),
@@ -258,7 +293,8 @@ export class JobView {
           throw new Error(
             "This page has no readable job description. Open the full posting.",
           );
-        const analysis = await api.analyze(posting, profile);
+        const versions = await loadResumeLibrary();
+        const analysis = await api.analyze(posting, profile, versions);
         const tab = await activePage();
         if (tab.id !== target.tabId || tab.url !== target.url)
           throw new Error(changedPage);
@@ -266,6 +302,7 @@ export class JobView {
           target,
           analysis,
           profileDigest: profile.index.digest,
+          resumeSelection: await chooseResume(versions, analysis, target.url),
         };
         await chrome.storage.session.set({ review });
         this.load(profile, review);
@@ -278,6 +315,10 @@ export class JobView {
     const profile = this.profile!;
     const review = this.review!;
     const selected = this.selected!;
+    const limit = Math.max(
+      maxSelected,
+      review.resumeSelection?.evidence.length ?? 0,
+    );
     const section = el("section", "", "section");
     const title = el("h2", "Tailor your résumé");
     title.id = "resume-heading";
@@ -285,9 +326,17 @@ export class JobView {
     const ranked = new Map(
       review.analysis.ranks.map((id, index) => [id, index]),
     );
-    const sorted = [...profile.evidence].sort(
+    const orderedProfile = [...profile.evidence].sort(
       (a, b) => (ranked.get(a.id) ?? Infinity) - (ranked.get(b.id) ?? Infinity),
     );
+    const byID = new Map<string, Evidence>();
+    for (const entry of [
+      ...(review.resumeSelection?.evidence ?? []),
+      ...orderedProfile,
+    ]) {
+      if (!byID.has(entry.id)) byID.set(entry.id, entry);
+    }
+    const sorted = [...byID.values()];
     const tools = el("div", "", "row between");
     const note = el("p", "", "fine");
     const filter = el("select");
@@ -317,14 +366,7 @@ export class JobView {
         const file = await api.resume(profile.contact, included());
         if (file.type !== docxMime)
           throw new Error("The résumé file could not be prepared.");
-        const url = URL.createObjectURL(file);
-        const link = el("a");
-        link.href = url;
-        link.download = filename(review.analysis.job.title);
-        document.body.append(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 30000);
+        saveDownload(file, filename(review.analysis.job.title));
         status("Résumé downloaded.");
       });
     });
@@ -350,7 +392,7 @@ export class JobView {
     controls.append(fillButton, downloadButton);
     const drawPreview = () => {
       const contact = profile.contact;
-      note.textContent = `${selected.size} of ${maxSelected} entries selected`;
+      note.textContent = `${selected.size} of ${limit} entries selected`;
       downloadButton.disabled = fillButton.disabled = selected.size === 0;
       paper.replaceChildren(
         el("h2", contact.name),
@@ -414,11 +456,17 @@ export class JobView {
         )
           continue;
         list.append(
-          this.evidenceOption(item, ranked.has(item.id), selected, () => {
-            this.approval++;
-            approvalPanel.replaceChildren();
-            drawPreview();
-          }),
+          this.evidenceOption(
+            item,
+            ranked.has(item.id),
+            selected,
+            limit,
+            () => {
+              this.approval++;
+              approvalPanel.replaceChildren();
+              drawPreview();
+            },
+          ),
         );
       }
       if (!list.childElementCount)
@@ -438,6 +486,7 @@ export class JobView {
     item: Evidence,
     related: boolean,
     selected: Set<string>,
+    limit: number,
     changed: () => void,
   ) {
     const entry = el("li");
@@ -446,13 +495,9 @@ export class JobView {
     check.type = "checkbox";
     check.checked = selected.has(item.id);
     check.addEventListener("change", () => {
-      if (
-        check.checked &&
-        !selected.has(item.id) &&
-        selected.size >= maxSelected
-      ) {
+      if (check.checked && !selected.has(item.id) && selected.size >= limit) {
         check.checked = false;
-        status("Choose up to 8 résumé entries.", true);
+        status(`Choose up to ${limit} résumé entries.`, true);
         return;
       }
       if (check.checked) selected.add(item.id);

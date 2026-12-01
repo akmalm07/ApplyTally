@@ -16,6 +16,8 @@ Requirements are Go 1.25 or later, Node.js 22 or later, and Chromium 126 or late
 
 Use **Edit profile** in the Job view to update contact details or add experience and skills manually. **AI résumé autofill** accepts pasted text, TXT, or DOCX and sends résumé text to OpenAI. Select the suggested details you want to add to the draft, edit them as needed, then save.
 
+Open **Résumés → Add résumé version** to import several named versions. Review the extracted entries and choose **Save as résumé version**. The library keeps each original available for download. Job checks compare saved versions with BM25 and embeddings. If the best version covers less than 70% of the weighted requirements and the saved evidence supports an edit, Alorun saves a tailored copy in the library. You can preview or download it before using application autofill.
+
 Open a single job posting and click Alorun in the toolbar. Choose **Check fit**, review the score and related profile evidence, then select **Continue to résumé**. You can filter, add or remove entries, preview the document, and download the editable DOCX.
 
 **Review autofill** previews exactly what will be written. After **Approve & fill**, the extension fills recognized blank contact fields and attaches the résumé if it finds a supported DOCX upload on the same page. You can edit the result and submit it yourself. Custom widgets, embedded or separate application pages, and PDF-only uploads can be completed manually with the downloaded résumé.
