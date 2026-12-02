@@ -145,7 +145,7 @@ export class ProfileView {
     byId("clear-profile").addEventListener("click", () => {
       if (
         !window.confirm(
-          "Clear this browser’s saved profile and current job review?",
+          "Clear this browser’s saved profile, résumé library and current job review?",
         )
       )
         return;
@@ -170,6 +170,12 @@ export class ProfileView {
     byId("clear-profile").hidden = !profile;
     byId("evidence-editor").replaceChildren();
     this.renderEvidence();
+  }
+
+  /** Offers the account email as the contact email while it is blank. */
+  suggestEmail(email: string | undefined) {
+    const input = this.input("email");
+    if (email && !input.value.trim()) input.value = email;
   }
 
   private input(key: keyof Contact): HTMLInputElement {

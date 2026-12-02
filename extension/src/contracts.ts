@@ -62,6 +62,8 @@ export interface Posting {
 
 export interface Capture {
   url: string;
+  /** Random per-document value kept in the extension's isolated world. */
+  pageMark: string;
   posting: Posting;
 }
 
@@ -91,6 +93,8 @@ export interface ResumeVersion {
   createdAt: string;
   original?: OriginalResume;
   tailoredFor?: string;
+  /** The job page, without query or fragment, this copy was tailored for. */
+  tailoredUrl?: string;
   tailoredFrom?: string;
 }
 
@@ -110,7 +114,10 @@ interface Requirement {
 
 export interface Target {
   tabId: number;
-  documentId: string;
+  /** Chrome's document ID. Firefox and Safari do not report one. */
+  documentId?: string;
+  /** Works in every browser: the page's isolated-world mark at capture. */
+  pageMark: string;
   url: string;
 }
 
@@ -135,9 +142,69 @@ export interface FillField {
 
 export type FillAction =
   | { kind: "review"; url: string; contact: Contact; resume: ResumeFile }
+  // "check" validates an approval without writing, so billing never precedes
+  // a fill that would be refused.
+  | { kind: "check"; url: string; token: string }
   | { kind: "approve"; url: string; token: string };
 
 export type FillResult =
   | { kind: "review"; token: string; fields: FillField[] }
+  | { kind: "ready" }
   | { kind: "filled"; filled: string[]; skipped: string[] }
   | { kind: "error"; message: string };
+
+export interface Pricing {
+  freeApplications: number;
+  autofillCents: number;
+  tailoredCents: number;
+  monthlyCapCents: number;
+}
+
+export interface ServiceConfig {
+  auth: boolean;
+  billing: boolean;
+  googleClientId?: string;
+  siteUrl?: string;
+  pricing?: Pricing;
+}
+
+export interface Account {
+  email: string;
+  google: boolean;
+  applications: number;
+  freeLimit: number;
+  freeRemaining: number;
+  month: string;
+  monthCents: number;
+  monthCount: number;
+  paymentReady: boolean;
+  pastDue: boolean;
+  promo: string;
+  pricing: Pricing;
+}
+
+export interface Application {
+  id: string;
+  title: string;
+  organization: string;
+  location: string;
+  url: string;
+  tier: "autofill" | "tailored";
+  free: boolean;
+  chargedCents: number;
+  updated: number;
+}
+
+export interface AccountSummary {
+  account: Account;
+  applications: Application[];
+}
+
+export interface ChargeResult {
+  applicationId: string;
+  tier: "autofill" | "tailored";
+  duplicate: boolean;
+  free: boolean;
+  chargedCents: number;
+  account: Account;
+}

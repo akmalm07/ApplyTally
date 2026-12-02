@@ -6,3 +6,10 @@ dist/
 test-results/
 playwright-report/
 *.exe
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/terraform.tfvars
+.firebase/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/build/

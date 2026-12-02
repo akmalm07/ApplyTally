@@ -1,4 +1,4 @@
-# Alorun extension
+# ApplyTally extension
 
 The applicant enters contact details and experience, education, skills, and projects. They can import public repositories from their GitHub account and import their own LinkedIn export. Profile entries stay editable and carry source labels.
 
@@ -11,3 +11,7 @@ After accepting the match, the applicant can select relevant evidence and downlo
 An autofill review requires a recognizable application form or résumé upload. Approval is bound to the document, reviewed controls, form owner, and form destination. If any changes, require a fresh review. A page reload invalidates a cached job review even when the URL stays the same.
 
 The résumé library stores up to 12 independently named versions in browser-local storage. Saving an imported version keeps the original and the subset of extracted entries the applicant selected for ranking. Checking a job ranks saved versions with BM25, embeddings, and weighted qualification coverage. Below 70% estimated coverage, save a separate tailored copy when relevant profile or original evidence supports a meaningful edit. Rechecks of the same copy reuse the saved version. Keep the original downloadable and route the selected version through the existing résumé and form approval workflow.
+
+Released builds talk to the hosted service and require sign-in, either Continue with Google or a six-digit email code. Local mode keeps the single-user loopback service without accounts or billing. The Account view shows free applications used, this month's charges against the cap, card status, a promo code field, recent counted applications, and sign-out.
+
+An application is one job. The first 20 are free. After that, approving autofill costs 5¢, including with a résumé the applicant added or one ApplyTally tailored earlier for a different job. Using a résumé ApplyTally tailored for that job page, by approving autofill with it or downloading it, costs 15¢ in total, not 5¢ plus 15¢. The same job is never charged twice, whether reached through the same canonical link or matched by employer, title and location. Upgrading from autofill to tailored charges only the 10¢ difference. Charges stop at $20 per calendar month (UTC). Billable actions past the free tier need a saved card. A failed invoice blocks them until the card is updated. A promo code from the cloud secret grants extra free applications to its first N redeemers only, with one code per account.

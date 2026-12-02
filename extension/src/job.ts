@@ -18,6 +18,8 @@ import {
 } from "./resume-library.js";
 import { byId, button, el, perform, status } from "./ui.js";
 
+export type Tier = "autofill" | "tailored";
+
 const maxSelected = 8;
 const docxMime =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -31,7 +33,7 @@ async function activePage(): Promise<chrome.tabs.Tab> {
   });
   if (tab?.id == null || !tab.url)
     throw new Error(
-      "Open a job in your browser and reopen Alorun from the toolbar.",
+      "Open a job in your browser and reopen ApplyTally from the toolbar.",
     );
   const url = new URL(tab.url);
   if (
@@ -42,7 +44,7 @@ async function activePage(): Promise<chrome.tabs.Tab> {
     )
   ) {
     throw new Error(
-      "Open a job posting on an HTTPS website and reopen Alorun.",
+      "Open a job posting on an HTTPS website and reopen ApplyTally.",
     );
   }
   return tab;
@@ -56,21 +58,19 @@ async function pageSnapshot() {
       func: capturePage,
       world: "ISOLATED",
     });
-    if (
-      injection?.result &&
-      injection.documentId &&
-      injection.result.url === tab.url
-    ) {
+    if (injection?.result?.pageMark && injection.result.url === tab.url) {
       const target: Target = {
         tabId: tab.id!,
-        documentId: injection.documentId,
+        // Chrome reports the document; elsewhere the page mark alone binds it.
+        ...(injection.documentId && { documentId: injection.documentId }),
+        pageMark: injection.result.pageMark,
         url: injection.result.url,
       };
       return { target, posting: injection.result.posting };
     }
   } catch {
     throw new Error(
-      "Could not read this tab. Reopen Alorun from the toolbar on the job page.",
+      "Could not read this tab. Reopen ApplyTally from the toolbar on the job page.",
     );
   }
   throw new Error(changedPage);
@@ -87,9 +87,11 @@ async function applyToTarget(
   try {
     [result] = (
       await chrome.scripting.executeScript({
-        target: { tabId: target.tabId, documentIds: [target.documentId] },
+        target: target.documentId
+          ? { tabId: target.tabId, documentIds: [target.documentId] }
+          : { tabId: target.tabId },
         func: fillPage,
-        args: [action],
+        args: [action, target.pageMark],
         world: "ISOLATED",
       })
     ).map((output) => output.result);
@@ -108,7 +110,7 @@ function filename(job: string): string {
     .replace(/[^a-zA-Z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
-  return role ? `Alorun-${role}-Resume.docx` : "Alorun-Resume.docx";
+  return role ? `ApplyTally-${role}-Resume.docx` : "ApplyTally-Resume.docx";
 }
 
 async function asUpload(blob: Blob, name: string): Promise<ResumeFile> {
@@ -130,6 +132,7 @@ export class JobView {
   constructor(
     private readonly showProfile: () => void,
     private readonly showLibrary: () => void,
+    private readonly bill: (review: Review, tier: Tier) => Promise<string>,
   ) {}
 
   load(profile: Profile | undefined, review?: Review) {
@@ -199,7 +202,7 @@ export class JobView {
       const message = resumeSelection.tailored
         ? resumeSelection.saved
           ? "Your tailored copy is in the résumé library."
-          : "Your library is full. You can still review and download this copy."
+          : "Your library is full of résumés you added. Remove one to keep tailored copies. You can still review and download this one."
         : analysis.resume.needsTailoring
           ? `Estimated coverage ${analysis.resume.coverage}%. Your saved evidence did not yield a different version.`
           : `Estimated coverage ${analysis.resume.coverage}% of job requirements.`;
@@ -235,7 +238,7 @@ export class JobView {
           evidence.length
             ? `Related evidence · ${evidence.join(", ")}`
             : "No related evidence in your profile.",
-          "fine",
+          evidence.length ? "fine" : "fine gap",
         ),
       );
       list.append(row);
@@ -269,7 +272,7 @@ export class JobView {
       el("h1", "Check this job"),
       el(
         "p",
-        "Open an individual job posting. Alorun will compare its requirements with the evidence you saved.",
+        "Open an individual job posting. ApplyTally will compare its requirements with the evidence you saved.",
         "intro",
       ),
     );
@@ -366,8 +369,12 @@ export class JobView {
         const file = await api.resume(profile.contact, included());
         if (file.type !== docxMime)
           throw new Error("The résumé file could not be prepared.");
+        // Downloading a tailored copy counts as tailoring for this job.
+        const charge = review.resumeSelection?.tailored
+          ? await this.bill(review, "tailored")
+          : "";
         saveDownload(file, filename(review.analysis.job.title));
-        status("Résumé downloaded.");
+        status(["Résumé downloaded.", charge].filter(Boolean).join(" "));
       });
     });
     const fillButton = button("Review autofill", "primary", () => {
@@ -385,7 +392,7 @@ export class JobView {
         });
         if (result.kind !== "review")
           throw new Error("Could not prepare the application review.");
-        this.renderApproval(approvalPanel, review.target, result);
+        this.renderApproval(approvalPanel, review, result);
         status("Review the fields before applying them.");
       });
     });
@@ -518,9 +525,13 @@ export class JobView {
 
   private renderApproval(
     root: HTMLElement,
-    target: Target,
+    review: Review,
     result: Extract<FillResult, { kind: "review" }>,
   ) {
+    const target = review.target;
+    const tier: Tier = review.resumeSelection?.tailored
+      ? "tailored"
+      : "autofill";
     const revision = ++this.approval;
     const panel = el("section", "", "fill-review");
     const list = el("ul", "", "fill-list");
@@ -539,7 +550,15 @@ export class JobView {
           throw new Error(
             "The résumé selection changed. Review autofill again.",
           );
+        // This approval is used up either way. Confirm the reviewed page and
+        // form still match before charging, so a refused fill is never billed.
         root.replaceChildren();
+        await applyToTarget(target, {
+          kind: "check",
+          url: target.url,
+          token: result.token,
+        });
+        const charge = await this.bill(review, tier);
         const filled = await applyToTarget(target, {
           kind: "approve",
           url: target.url,
@@ -555,6 +574,7 @@ export class JobView {
             ? `Review ${filled.skipped.join(", ")} manually.`
             : "",
           "Review the application before submitting.",
+          charge,
         ];
         status(notes.filter(Boolean).join(" "));
       });
@@ -593,11 +613,19 @@ export async function restoreReview(
     if (tab.id === stored.target.tabId && tab.url === stored.target.url) {
       const [active] = await chrome.scripting.executeScript({
         target: { tabId: stored.target.tabId },
-        func: () => window.location.href,
+        func: () => ({
+          url: window.location.href,
+          pageMark: (
+            globalThis as typeof globalThis & { applytallyPage?: string }
+          ).applytallyPage,
+        }),
+        world: "ISOLATED",
       });
       if (
-        active?.documentId === stored.target.documentId &&
-        active.result === stored.target.url
+        stored.target.pageMark &&
+        active?.result?.pageMark === stored.target.pageMark &&
+        active.documentId === stored.target.documentId &&
+        active.result.url === stored.target.url
       )
         return stored;
     }

@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "site/index.html"
+        ],
+        "createdAt": "2026-12-02T00:45:00.653Z",
+        "reason": "Claude measured: every section.part has >=44px padding-top between its dashed perforation border and first child at 375px and 1440px; detector misreads the perforation rule"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "extension/static/panel.html"
+        ],
+        "createdAt": "2026-12-02T22:02:38.843Z",
+        "reason": "Agent triage: DESIGN.md explicitly specifies the top-sheet color as part of ApplyTally's carbonless application form design."
+      }
+    ]
+  }
+}

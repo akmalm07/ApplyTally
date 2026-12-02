@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,11 +18,16 @@ import (
 const address = "127.0.0.1:3210"
 const extensionOrigin = "chrome-extension://gafjfjemejpobbmdbjofmkcajknkcefc"
 
+// Firefox and Safari give each installation a random extension origin, so
+// they are allowed by scheme. Web pages cannot send these origins.
+var anyInstallOrigins = []string{"moz-extension://*", "safari-web-extension://*"}
+
 type server struct {
-	models modelProvider
-	github gitHubImporter
-	origin string
-	slots  chan struct{}
+	models  modelProvider
+	github  gitHubImporter
+	origins map[string]bool
+	slots   chan struct{}
+	cloud   *cloudServices
 }
 
 func main() {
@@ -30,18 +36,36 @@ func main() {
 		Timeout:       25 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	app := newServer(remoteModels{
+	models := newRemoteModels(client)
+	github := gitHubImporter{base: "https://api.github.com", client: client}
+	listen := address
+	var app http.Handler
+	if os.Getenv("APPLYTALLY_MODE") == "cloud" {
+		cloud, _, err := newCloudServices(context.Background(), client)
+		if err != nil {
+			log.Fatalf("hosted configuration: %v", err)
+		}
+		origins := strings.Split(os.Getenv("APPLYTALLY_ALLOWED_ORIGINS"), ",")
+		app = newHostedServer(models, github, origins, cloud)
+		listen = ":" + envOr("PORT", "8080")
+	} else {
+		app = newServer(models, github, extensionOrigin)
+	}
+	log.Printf("ApplyTally listening on %s", listen)
+	log.Fatal((&http.Server{
+		Addr: listen, Handler: app, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 15 * time.Second, WriteTimeout: 85 * time.Second, IdleTimeout: 60 * time.Second,
+		MaxHeaderBytes: 8192,
+	}).ListenAndServe())
+}
+
+func newRemoteModels(client *http.Client) remoteModels {
+	return remoteModels{
 		client: client, openAIBase: openAIBase, openAIKey: os.Getenv("OPENAI_API_KEY"),
 		chatModel:   envOr("OPENAI_CHAT_MODEL", "gpt-5.4-mini"),
 		embedModel:  envOr("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
 		jevEndpoint: jevEndpoint, jevKey: os.Getenv("JEV_API_KEY"), jevModel: envOr("JEV_MODEL", "jev-latest"),
-	}, gitHubImporter{base: "https://api.github.com", client: client}, extensionOrigin)
-	log.Printf("Alorun listening on http://%s", address)
-	log.Fatal((&http.Server{
-		Addr: address, Handler: app, ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 15 * time.Second, WriteTimeout: 85 * time.Second, IdleTimeout: 60 * time.Second,
-		MaxHeaderBytes: 8192,
-	}).ListenAndServe())
+	}
 }
 
 func loadEnv(path string) {
@@ -59,7 +83,10 @@ func loadEnv(path string) {
 		key, val, ok := strings.Cut(line, "=")
 		key = strings.TrimSpace(key)
 		switch key {
-		case "OPENAI_API_KEY", "OPENAI_CHAT_MODEL", "OPENAI_EMBEDDING_MODEL", "JEV_API_KEY", "JEV_MODEL":
+		case "OPENAI_API_KEY", "OPENAI_CHAT_MODEL", "OPENAI_EMBEDDING_MODEL", "JEV_API_KEY", "JEV_MODEL",
+			"APPLYTALLY_MODE", "GOOGLE_CLOUD_PROJECT", "FIRESTORE_DATABASE", "SESSION_SIGNING_KEY", "APPLYTALLY_PUBLIC_URL",
+			"APPLYTALLY_SITE_URL", "APPLYTALLY_ALLOWED_ORIGINS", "GOOGLE_CLIENT_ID", "TELNYX_API_KEY", "TELNYX_FROM",
+			"STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "PROMO_SECRET", "SCHEDULER_SERVICE_ACCOUNT":
 			if _, existing := os.LookupEnv(key); ok && !existing {
 				if err := os.Setenv(key, strings.Trim(strings.TrimSpace(val), "\"'")); err != nil {
 					log.Fatal("invalid server environment value")
@@ -79,51 +106,103 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
+// newServer is the single-user loopback service used for local development.
 func newServer(models modelProvider, github gitHubImporter, origin string) http.Handler {
-	s := &server{models: models, github: github, origin: origin, slots: make(chan struct{}, 3)}
+	return build(&server{models: models, github: github, origins: originSet(append([]string{origin}, anyInstallOrigins...)), slots: make(chan struct{}, 3)})
+}
+
+// newHostedServer requires a signed-in account for every AI-backed route and
+// adds accounts, applications, promo codes and billing.
+func newHostedServer(models modelProvider, github gitHubImporter, origins []string, cloud *cloudServices) http.Handler {
+	return build(&server{models: models, github: github, origins: originSet(origins), slots: make(chan struct{}, 12), cloud: cloud})
+}
+
+// originSet keeps exact origins and "scheme://*" entries.
+func originSet(origins []string) map[string]bool {
+	allowed := map[string]bool{}
+	for _, origin := range origins {
+		if origin = strings.TrimSpace(origin); origin != "" {
+			allowed[origin] = true
+		}
+	}
+	return allowed
+}
+
+// originAllowed accepts a listed origin, or a single-host origin whose scheme
+// is listed as "scheme://*".
+func (s *server) originAllowed(origin string) bool {
+	scheme, host, ok := strings.Cut(origin, "://")
+	if !ok || host == "" || host == "*" {
+		return false
+	}
+	return s.origins[origin] || (!strings.ContainsAny(host, "/:@?#*") && s.origins[scheme+"://*"])
+}
+
+func build(s *server) http.Handler {
+	guard := func(handler http.HandlerFunc) http.HandlerFunc {
+		if s.cloud == nil {
+			return handler
+		}
+		return s.cloud.metered(handler)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, map[string]bool{"ok": true}) })
-	mux.HandleFunc("POST /v1/import/github", s.importGitHub)
-	mux.HandleFunc("POST /v1/import/linkedin", s.importLinkedIn)
-	mux.HandleFunc("POST /v1/import/resume", s.importResume)
-	mux.HandleFunc("POST /v1/index", s.index)
-	mux.HandleFunc("POST /v1/analyze", s.analyze)
-	mux.HandleFunc("POST /v1/resume", s.resume)
+	mux.HandleFunc("GET /v1/config", s.configHandler)
+	mux.HandleFunc("POST /v1/import/github", guard(s.importGitHub))
+	mux.HandleFunc("POST /v1/import/linkedin", guard(s.importLinkedIn))
+	mux.HandleFunc("POST /v1/import/resume", guard(s.importResume))
+	mux.HandleFunc("POST /v1/index", guard(s.index))
+	mux.HandleFunc("POST /v1/analyze", guard(s.analyze))
+	mux.HandleFunc("POST /v1/resume", guard(s.resume))
+	if s.cloud != nil {
+		s.cloud.routes(mux)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		host, _, err := net.SplitHostPort(r.Host)
-		if err != nil || host != "127.0.0.1" {
-			writeError(w, http.StatusForbidden, errors.New("Local backend only."))
-			return
+		if s.cloud == nil {
+			host, _, err := net.SplitHostPort(r.Host)
+			if err != nil || host != "127.0.0.1" {
+				writeError(w, http.StatusForbidden, errors.New("Local backend only."))
+				return
+			}
 		}
-		if strings.HasPrefix(r.URL.Path, "/v1/") {
+		if strings.HasPrefix(r.URL.Path, "/v1/") && r.URL.Path != "/v1/billing/webhook" {
 			w.Header().Add("Vary", "Origin")
-			if r.Header.Get("Origin") != s.origin {
+			origin := r.Header.Get("Origin")
+			// Chrome omits Origin on an extension's GET requests. GET routes
+			// are read-only, and account reads still need a session token.
+			readOnly := r.Method == http.MethodGet && origin == ""
+			if !s.originAllowed(origin) && !readOnly {
 				writeError(w, http.StatusForbidden, errors.New("Request origin is not permitted."))
 				return
 			}
-			w.Header().Set("Access-Control-Allow-Origin", s.origin)
+			if origin != "" {
+				w.Header().Set("Access-Control-Allow-Origin", origin)
+			}
 			if r.Method == http.MethodOptions {
-				w.Header().Set("Access-Control-Allow-Methods", "POST")
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
-				w.Header().Set("Access-Control-Allow-Private-Network", "true")
+				w.Header().Set("Access-Control-Allow-Methods", "GET, POST")
+				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+				w.Header().Set("Access-Control-Max-Age", "600")
+				if s.cloud == nil {
+					w.Header().Set("Access-Control-Allow-Private-Network", "true")
+				}
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
-			if r.Method == http.MethodPost {
-				contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-				if contentType != "application/json" {
-					writeError(w, http.StatusUnsupportedMediaType, errors.New("Send a JSON request."))
-					return
-				}
-				select {
-				case s.slots <- struct{}{}:
-					defer func() { <-s.slots }()
-				default:
-					writeError(w, http.StatusTooManyRequests, errors.New("Alorun is busy. Try again in a moment."))
-					return
-				}
+		}
+		if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/internal/")) {
+			contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if contentType != "application/json" && r.URL.Path != "/internal/billing/close" {
+				writeError(w, http.StatusUnsupportedMediaType, errors.New("Send a JSON request."))
+				return
+			}
+			select {
+			case s.slots <- struct{}{}:
+				defer func() { <-s.slots }()
+			default:
+				writeError(w, http.StatusTooManyRequests, errors.New("ApplyTally is busy. Try again in a moment."))
+				return
 			}
 		}
 		mux.ServeHTTP(w, r)
@@ -298,6 +377,6 @@ func (s *server) resume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", resumeMIME)
-	w.Header().Set("Content-Disposition", "attachment; filename=alorun-resume.docx")
+	w.Header().Set("Content-Disposition", "attachment; filename=applytally-resume.docx")
 	_, _ = w.Write(data)
 }

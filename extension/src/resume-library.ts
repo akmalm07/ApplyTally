@@ -21,6 +21,14 @@ export async function loadResumeLibrary(): Promise<ResumeVersion[]> {
   return stored.resumeLibrary ?? [];
 }
 
+const fits = (versions: ResumeVersion[]) =>
+  versions.length <= versionLimit &&
+  new TextEncoder().encode(JSON.stringify(versions)).byteLength <= bytesLimit;
+
+/**
+ * Saves a version. When the library is full, a new tailored copy replaces
+ * the oldest tailored copy; résumés the applicant added are never removed.
+ */
 async function addVersion(
   version: ResumeVersion,
 ): Promise<ResumeVersion | undefined> {
@@ -28,16 +36,25 @@ async function addVersion(
     const versions = await loadResumeLibrary();
     const existing = versions.find((item) => item.id === version.id);
     if (existing) return existing;
-    const next = [...versions, version];
-    if (
-      next.length > versionLimit ||
-      new TextEncoder().encode(JSON.stringify(next)).byteLength > bytesLimit
-    ) {
-      return undefined;
+    let next = [...versions, version];
+    while (!fits(next) && version.tailoredFor) {
+      const oldest = next
+        .filter((item) => item.tailoredFor && item.id !== version.id)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+      if (!oldest) break;
+      next = next.filter((item) => item.id !== oldest.id);
     }
+    if (!fits(next)) return undefined;
     await chrome.storage.local.set({ [storageKey]: next });
     return version;
   });
+}
+
+/** Removes every saved résumé version from this browser. */
+export async function clearResumeLibrary() {
+  await navigator.locks.request(storageKey, () =>
+    chrome.storage.local.remove(storageKey),
+  );
 }
 
 export async function saveImportedResume(
@@ -71,12 +88,17 @@ export async function chooseResume(
   if (!recommendation) return;
   const best = versions.find((version) => version.id === recommendation.bestId);
   if (!best) return;
+  const jobPage = new URL(jobUrl);
+  jobPage.hash = "";
+  jobPage.search = "";
   if (!recommendation.tailored?.length) {
     return {
       id: best.id,
       name: best.name,
       evidence: best.evidence,
-      tailored: Boolean(best.tailoredFor),
+      // Reusing a copy tailored for another job is billed as autofill; only a
+      // copy tailored for this job page is billed as tailoring.
+      tailored: Boolean(best.tailoredFor) && best.tailoredUrl === jobPage.href,
       saved: true,
       baseName: versions.find((version) => version.id === best.tailoredFrom)
         ?.name,
@@ -85,9 +107,6 @@ export async function chooseResume(
   const { job } = analysis;
   const tailoredFor = [job.title, job.organization].filter(Boolean).join(" · ");
   const evidence = recommendation.tailored;
-  const jobPage = new URL(jobUrl);
-  jobPage.hash = "";
-  jobPage.search = "";
   const key = JSON.stringify([
     jobPage.href,
     tailoredFor.toLowerCase(),
@@ -109,6 +128,7 @@ export async function chooseResume(
     evidence,
     createdAt: new Date().toISOString(),
     tailoredFor,
+    tailoredUrl: jobPage.href,
     tailoredFrom: best.id,
   };
   const saved = await addVersion(candidate);
@@ -207,7 +227,7 @@ export class ResumeLibraryView {
                     "Save your profile to add contact details to the tailored DOCX.",
                   );
                 const blob = await api.resume(contact, version.evidence);
-                saveDownload(blob, "Alorun-tailored-resume.docx");
+                saveDownload(blob, "ApplyTally-tailored-resume.docx");
               }
               status("Résumé downloaded.");
             });

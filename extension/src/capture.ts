@@ -77,13 +77,17 @@ export function capturePage(): Capture {
     .filter(Boolean)
     .join(" · ");
   const remote = posting?.jobLocationType === "TELECOMMUTE" ? "Remote" : "";
-  const description = document.createElement("template");
+  // DOMParser builds an inert document: no scripts run and nothing loads.
+  let description: Document | undefined;
   if (typeof posting?.description === "string") {
     try {
-      description.innerHTML = posting.description
-        .slice(0, 40000)
-        .replace(/<\/(p|li|div|h[1-6])>|<br\s*\/?>/gi, "$&\n");
-      description.content
+      description = new DOMParser().parseFromString(
+        posting.description
+          .slice(0, 40000)
+          .replace(/<\/(p|li|div|h[1-6])>|<br\s*\/?>/gi, "$&\n"),
+        "text/html",
+      );
+      description.body
         .querySelectorAll(
           "script,style,form,template,nav,input,[hidden],[aria-hidden=true]",
         )
@@ -92,7 +96,7 @@ export function capturePage(): Capture {
       // Sites with stricter Trusted Types policies can still use visible text.
     }
   }
-  let body = description.content.textContent?.trim() ?? "";
+  let body = description?.body.textContent?.trim() ?? "";
   if (body.length < 100) {
     const candidates = Array.from(
       document.querySelectorAll<HTMLElement>(
@@ -138,8 +142,12 @@ export function capturePage(): Capture {
   const bytes = new TextEncoder().encode(cleaned);
   const bounded = new TextDecoder().decode(bytes.subarray(0, 24200));
   const jobTitle = text(posting?.title) || title;
+  // Pages cannot read the isolated world, so this value identifies the
+  // document across injections in browsers without document IDs.
+  const world = globalThis as typeof globalThis & { applytallyPage?: string };
   return {
     url: window.location.href,
+    pageMark: (world.applytallyPage ??= crypto.randomUUID()),
     posting: {
       title: jobTitle,
       organization,

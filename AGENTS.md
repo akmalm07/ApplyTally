@@ -1,4 +1,4 @@
-# Alorun engineering
+# ApplyTally engineering
 
 Read FEATURE_STATUS.md and SPEC.md before modifying product behavior. Keep the feature inventory current with dated verification and remaining gaps.
 

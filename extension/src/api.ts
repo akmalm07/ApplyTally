@@ -1,4 +1,8 @@
+import { apiBase } from "./config.js";
 import type {
+  AccountSummary,
+  Account,
+  ChargeResult,
   Contact,
   Evidence,
   EvidenceIndex,
@@ -7,17 +11,37 @@ import type {
   Analysis,
   ResumeSuggestions,
   ResumeCandidate,
+  ServiceConfig,
 } from "./contracts.js";
+import { clearSession, sessionToken } from "./session.js";
 
-const base = "http://127.0.0.1:3210/v1";
+const base = apiBase + "/v1";
 
-async function request(path: string, data: unknown): Promise<Response> {
+/** The hosted service needs a signed-in account for this request. */
+export class SignInRequired extends Error {}
+/** Free applications are used and no usable card is on file. */
+export class PaymentRequired extends Error {}
+
+/** Fires "signin" when the service rejects the saved session. */
+export const sessionEvents = new EventTarget();
+
+const local = /^http:\/\/127\.0\.0\.1[:/]/.test(apiBase);
+
+async function request(
+  path: string,
+  data?: unknown,
+  method = data === undefined ? "GET" : "POST",
+): Promise<Response> {
+  const headers: Record<string, string> = {};
+  if (data !== undefined) headers["Content-Type"] = "application/json";
+  const token = await sessionToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
   let response: Response;
   try {
     response = await fetch(base + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
+      method,
+      headers,
+      body: data === undefined ? undefined : JSON.stringify(data),
       signal: AbortSignal.timeout(82000),
       credentials: "omit",
     });
@@ -26,17 +50,41 @@ async function request(path: string, data: unknown): Promise<Response> {
       throw new Error("That request timed out. Try again.");
     }
     throw new Error(
-      "Could not reach Alorun. Start the Go backend and try again.",
+      local
+        ? "Could not reach ApplyTally. Start the Go backend and try again."
+        : "Could not reach ApplyTally. Check your connection and try again.",
     );
   }
   if (!response.ok) {
     const result: { error?: string } = await response.json().catch(() => ({}));
-    throw new Error(result.error ?? "Alorun could not finish this request.");
+    const message = result.error ?? "ApplyTally could not finish this request.";
+    if (response.status === 401) {
+      const hadSession = Boolean(token);
+      await clearSession();
+      if (!hadSession) throw new SignInRequired(message);
+      sessionEvents.dispatchEvent(new Event("signin"));
+      throw new SignInRequired(
+        "Your session ended. Sign in, then try that again.",
+      );
+    }
+    if (response.status === 402) throw new PaymentRequired(message);
+    throw new Error(message);
   }
   return response;
 }
 
+let config: Promise<ServiceConfig> | undefined;
+
 export const api = {
+  config(): Promise<ServiceConfig> {
+    config ??= request("/config")
+      .then((response) => response.json() as Promise<ServiceConfig>)
+      .catch((error: unknown) => {
+        config = undefined;
+        throw error;
+      });
+    return config;
+  },
   async github(handle: string): Promise<Evidence[]> {
     return (await request("/import/github", { handle })).json();
   },
@@ -74,5 +122,50 @@ export const api = {
   },
   async resume(contact: Contact, evidence: Evidence[]): Promise<Blob> {
     return (await request("/resume", { contact, evidence })).blob();
+  },
+  async startEmail(email: string): Promise<void> {
+    await request("/auth/email/start", { email });
+  },
+  async verifyEmail(
+    email: string,
+    code: string,
+  ): Promise<AccountSummary & { token: string }> {
+    return (await request("/auth/email/verify", { email, code })).json();
+  },
+  async google(
+    idToken: string,
+    nonce: string,
+  ): Promise<AccountSummary & { token: string }> {
+    return (await request("/auth/google", { idToken, nonce })).json();
+  },
+  async signOut(): Promise<void> {
+    await request("/auth/signout", {});
+  },
+  async account(): Promise<AccountSummary> {
+    return (await request("/account")).json();
+  },
+  async recordApplication(input: {
+    url: string;
+    title: string;
+    organization: string;
+    location: string;
+    tier: "autofill" | "tailored";
+  }): Promise<ChargeResult> {
+    return (await request("/applications", input)).json();
+  },
+  async redeem(code: string): Promise<{ account: Account }> {
+    return (await request("/promo", { code })).json();
+  },
+  async exportAccount(): Promise<Blob> {
+    return (await request("/account/export")).blob();
+  },
+  async deleteAccount(confirm: string): Promise<void> {
+    await request("/account/delete", { confirm });
+  },
+  async checkout(): Promise<{ url: string }> {
+    return (await request("/billing/checkout", {})).json();
+  },
+  async portal(): Promise<{ url: string }> {
+    return (await request("/billing/portal", {})).json();
   },
 };

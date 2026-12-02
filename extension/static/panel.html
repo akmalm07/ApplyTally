@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Alorun</title>
+    <title>ApplyTally</title>
     <link rel="stylesheet" href="panel.css" />
     <script type="module" src="panel.js"></script>
   </head>
@@ -11,19 +11,23 @@
     <div class="shell">
       <header class="top">
         <strong class="brand"
-          ><img src="icons/alorun-48.png" alt="" width="30" height="30" />
-          Alorun</strong
+          ><img src="icons/applytally-48.png" alt="" width="30" height="30" />
+          ApplyTally</strong
         >
         <nav aria-label="Extension">
           <button type="button" class="tab" data-view="job">Job</button>
           <button type="button" class="tab" data-view="resumes">Résumés</button>
           <button type="button" class="tab" data-view="profile">Profile</button>
+          <button type="button" class="tab" data-view="account">Account</button>
         </nav>
       </header>
       <div id="status" class="status" role="status" aria-live="polite"></div>
       <main id="main" aria-busy="true">
         <section id="job-view" hidden>
           <div id="job-content"></div>
+        </section>
+        <section id="account-view" hidden>
+          <div id="account-content"></div>
         </section>
         <section id="resumes-view" hidden>
           <h1>Résumé library</h1>

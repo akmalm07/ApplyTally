@@ -48,7 +48,7 @@ export async function perform(message: string, work: () => Promise<void>) {
     status(
       error instanceof Error
         ? error.message
-        : "Alorun could not complete the request.",
+        : "ApplyTally could not complete the request.",
       true,
     );
   } finally {

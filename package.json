@@ -1,5 +1,5 @@
 {
-  "name": "alorun",
+  "name": "applytally",
   "version": "1.0.0",
   "directories": {
     "doc": "docs",
@@ -10,14 +10,25 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check extension tests scripts",
-    "test:browser": "node --test tests/browser.test.mjs"
+    "test:browser": "node --test tests/browser.test.mjs",
+    "build:firefox": "node scripts/build.mjs --browser=firefox",
+    "build:safari": "node scripts/build.mjs --browser=safari",
+    "lint:firefox": "npm run build:firefox && web-ext lint --source-dir dist/firefox",
+    "package": "node scripts/package.mjs"
   },
   "type": "module",
   "private": true,
   "devDependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
+    "@fontsource/courier-prime": "^5.3.0",
     "@types/chrome": "0.3.9",
     "playwright": "1.65.1",
     "prettier": "3.10.1",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "web-ext": "10.8.0"
+  },
+  "engines": {
+    "node": ">=20.11"
   }
 }

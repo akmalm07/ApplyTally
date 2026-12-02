@@ -1,0 +1,63 @@
+# Deploying ApplyTally on Google Cloud
+
+The hosted stack is serverless and scales to zero:
+
+| Piece | Service |
+| --- | --- |
+| API (`backend/`, `APPLYTALLY_MODE=cloud`) | Cloud Run v2, container from Artifact Registry |
+| Accounts, applications, usage, promo counter | Firestore (native mode, PITR on, TTL on codes and quotas) |
+| Provider keys, session key, promo code | Secret Manager |
+| Monthly invoicing | Cloud Scheduler → `POST /internal/billing/close` with a Google-signed OIDC token |
+| Website (`site/`) | Firebase Hosting |
+| Payments | Stripe (Checkout in setup mode, Billing Portal, invoices) |
+| Sign-in codes | Telnyx Email API |
+| Uptime and budget alerts | Cloud Monitoring, Cloud Billing budget |
+
+## One-time setup
+
+1. Create a project with billing, then create a state bucket:
+   `gcloud storage buckets create gs://<project>-tfstate --location=us --uniform-bucket-level-access`
+   and turn on object versioning for it.
+2. Copy `infra/terraform/terraform.tfvars.example` to `terraform.tfvars` and fill it in.
+3. `cd infra/terraform`, `terraform init -backend-config="bucket=<project>-tfstate"`, then `terraform apply` **without** `image`. This creates the APIs, registry, Firestore, service accounts, Firebase Hosting site and empty secrets.
+4. Add the secret values. They are added outside Terraform so they never reach state:
+
+   ```powershell
+   "sk-..."        | gcloud secrets versions add applytally-openai-api-key --data-file=-
+   "..."           | gcloud secrets versions add applytally-jev-api-key --data-file=-
+   "KEY..."        | gcloud secrets versions add applytally-telnyx-api-key --data-file=-
+   "sk_live_..."   | gcloud secrets versions add applytally-stripe-secret-key --data-file=-
+   "whsec_..."     | gcloud secrets versions add applytally-stripe-webhook-secret --data-file=-
+   ```
+
+5. **Telnyx:** verify your sending domain for the `telnyx_from` address. Trial accounts can only email the account owner.
+6. **Google sign-in:** create an OAuth *Web application* client. Add the redirect URI `https://<extension-id>.chromiumapp.org/`, then set `google_client_id`.
+7. **Stripe:** add a webhook endpoint at the `stripe_webhook_url` output for `checkout.session.completed`, `invoice.paid` and `invoice.payment_failed`. Turn on the Customer Portal (payment methods and invoice history).
+
+## Every release
+
+```powershell
+./scripts/deploy.ps1 -Project <project>
+```
+
+This builds and pushes `api:<git-sha>`, runs `terraform apply -var image=...`, and deploys `site/` to Firebase Hosting.
+
+Build the Chrome Web Store package against the hosted API:
+
+```powershell
+$env:APPLYTALLY_API_BASE="https://<api-url>"; $env:APPLYTALLY_STORE_BUILD="1"; npm run build
+```
+
+Add the store's `chrome-extension://<id>` origin to `extension_origins`. Keep `moz-extension://*` and `safari-web-extension://*` there for Firefox and Safari, which give every installation a random origin.
+
+## Pricing and the promo code
+
+Pricing defaults are in `backend/billing.go`: 20 free applications, then 5¢ per autofilled job or 15¢ when the résumé was tailored, capped at $20 per calendar month (UTC). You can override them with `APPLYTALLY_FREE_APPLICATIONS`, `APPLYTALLY_AUTOFILL_CENTS`, `APPLYTALLY_TAILORED_CENTS` and `APPLYTALLY_MONTHLY_CAP_CENTS`.
+
+The promo code lives in the `applytally-promo` secret. `limit` is how many people may redeem it, the first X. The API rereads the secret every minute, so no deploy is needed:
+
+```powershell
+'{"code":"LAUNCH","limit":100,"freeApplications":30}' | gcloud secrets versions add applytally-promo --data-file=-
+```
+
+To close the code, add a version with `"limit": 0`. Raising `limit` reopens it for more people. Redemptions are counted in Firestore (`promos/<hash>`), and each account can redeem one code.

@@ -378,16 +378,21 @@ func TestNoMatchRollsUpToZero(t *testing.T) {
 
 // A separate process runs this fixture so Chromium exercises the actual Go routes.
 func TestBrowserFixture(t *testing.T) {
-	if os.Getenv("ALORUN_BROWSER_TEST_SERVER") != "1" {
+	if os.Getenv("APPLYTALLY_BROWSER_TEST_SERVER") != "1" {
 		t.Skip("started by browser suite")
 	}
 	app, _ := fixtureApp(t)
-	listener, err := net.Listen("tcp", address)
+	listener, err := net.Listen("tcp", envOr("APPLYTALLY_FIXTURE_LISTEN", address))
 	if err != nil {
 		t.Fatal(err)
 	}
-	backend := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Alorun-Fixture", "ready")
+	var backend *http.Server
+	backend = &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-ApplyTally-Fixture", "ready")
+		if r.URL.Path == "/test/shutdown" {
+			go func() { _ = backend.Shutdown(context.Background()) }()
+			return
+		}
 		app.ServeHTTP(w, r)
 	}), ReadHeaderTimeout: 5 * time.Second}
 	t.Cleanup(func() { _ = backend.Shutdown(context.Background()) })

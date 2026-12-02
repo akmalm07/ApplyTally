@@ -1,0 +1,480 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T00:52:47.531Z",
+  "title": "Design System: ApplyTally",
+  "extensions": {
+    "colorMeta": {
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Top Sheet",
+        "canonical": "#fbf9f1",
+        "oklch": "oklch(98.1% 0.011 95.2)",
+        "tonalRamp": [
+          "#0c0b08",
+          "#25241f",
+          "#414039",
+          "#5f5e57",
+          "#828079",
+          "#a6a59e",
+          "#cccac6",
+          "#efeeed"
+        ]
+      },
+      "canary": {
+        "role": "secondary",
+        "displayName": "Canary Copy",
+        "canonical": "#f6d84a",
+        "oklch": "oklch(88.3% 0.158 97.0)",
+        "tonalRamp": [
+          "#160800",
+          "#371f00",
+          "#583b00",
+          "#775a00",
+          "#9b7e00",
+          "#bea421",
+          "#dbcb83",
+          "#f4efd6"
+        ]
+      },
+      "canary-soft": {
+        "role": "secondary",
+        "displayName": "Canary Wash",
+        "canonical": "#fbf0b8",
+        "oklch": "oklch(95.0% 0.073 98.3)",
+        "tonalRamp": [
+          "#100b00",
+          "#2c2400",
+          "#4a4006",
+          "#685e2a",
+          "#8b814d",
+          "#afa677",
+          "#d1cbac",
+          "#f1efe3"
+        ]
+      },
+      "pink": {
+        "role": "secondary",
+        "displayName": "Pink Copy",
+        "canonical": "#f2b8c6",
+        "oklch": "oklch(83.9% 0.069 2.7)",
+        "tonalRamp": [
+          "#18040a",
+          "#3a1621",
+          "#5d2f3c",
+          "#7e4d5a",
+          "#a46f7c",
+          "#c695a1",
+          "#e3c0c8",
+          "#f8ebed"
+        ]
+      },
+      "navy": {
+        "role": "primary",
+        "displayName": "Form Navy",
+        "canonical": "#1c2a6b",
+        "oklch": "oklch(31.7% 0.114 269.5)",
+        "tonalRamp": [
+          "#030726",
+          "#121d52",
+          "#28397b",
+          "#44589e",
+          "#657cc5",
+          "#8ba2e5",
+          "#b9c9f8",
+          "#e8eeff"
+        ]
+      },
+      "navy-deep": {
+        "role": "neutral",
+        "displayName": "Navy Deep",
+        "canonical": "#141f52",
+        "oklch": "oklch(26.5% 0.094 269.6)",
+        "tonalRamp": [
+          "#040821",
+          "#15204a",
+          "#2c3b71",
+          "#495a93",
+          "#6a7db9",
+          "#90a3da",
+          "#bccaf0",
+          "#e9eefc"
+        ]
+      },
+      "navy-soft": {
+        "role": "neutral",
+        "displayName": "Navy Soft",
+        "canonical": "#4d5a93",
+        "oklch": "oklch(48.3% 0.093 272.7)",
+        "tonalRamp": [
+          "#050821",
+          "#181f49",
+          "#303a70",
+          "#4c5992",
+          "#6d7cb8",
+          "#93a2d9",
+          "#bec9ef",
+          "#eaeefc"
+        ]
+      },
+      "desk-print": {
+        "role": "neutral",
+        "displayName": "Desk Print",
+        "canonical": "#c6cbe6",
+        "oklch": "oklch(84.7% 0.038 277.2)",
+        "tonalRamp": [
+          "#090a14",
+          "#202334",
+          "#3a3e54",
+          "#585c73",
+          "#7a7f97",
+          "#9fa3ba",
+          "#c6cada",
+          "#edeef4"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Perforation",
+        "canonical": "#9aa3c7",
+        "oklch": "oklch(72.1% 0.053 274.0)",
+        "tonalRamp": [
+          "#070a18",
+          "#1d223a",
+          "#373e5c",
+          "#545c7c",
+          "#767ea1",
+          "#9ba3c3",
+          "#c4cae0",
+          "#eceef6"
+        ]
+      },
+      "hair": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#c9cee3",
+        "oklch": "oklch(85.4% 0.030 275.1)",
+        "tonalRamp": [
+          "#090b12",
+          "#202330",
+          "#3b3f50",
+          "#585d6f",
+          "#7b7f92",
+          "#9fa4b6",
+          "#c7cad6",
+          "#edeef3"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Ballpoint Blue",
+        "canonical": "#2140b8",
+        "oklch": "oklch(43.4% 0.192 266.5)",
+        "tonalRamp": [
+          "#020037",
+          "#060a70",
+          "#142aa3",
+          "#2c4fc8",
+          "#4b75f1",
+          "#739eff",
+          "#a9c9ff",
+          "#e2efff"
+        ]
+      },
+      "pencil": {
+        "role": "neutral",
+        "displayName": "Pencil",
+        "canonical": "#5d6690",
+        "oklch": "oklch(52.0% 0.067 274.5)",
+        "tonalRamp": [
+          "#07091b",
+          "#1c213f",
+          "#353c63",
+          "#525b84",
+          "#747da9",
+          "#99a2cb",
+          "#c2c9e5",
+          "#ebeef8"
+        ]
+      },
+      "red": {
+        "role": "tertiary",
+        "displayName": "Form Red",
+        "canonical": "#c4312a",
+        "oklch": "oklch(54.2% 0.185 27.9)",
+        "tonalRamp": [
+          "#290000",
+          "#5a0000",
+          "#880000",
+          "#ae1515",
+          "#d8463c",
+          "#fa7669",
+          "#ffafa3",
+          "#ffe5e0"
+        ]
+      },
+      "red-soft": {
+        "role": "tertiary",
+        "displayName": "Red Wash",
+        "canonical": "#fbe9e6",
+        "oklch": "oklch(94.8% 0.020 28.9)",
+        "tonalRamp": [
+          "#100908",
+          "#2c211f",
+          "#4a3c3a",
+          "#695a57",
+          "#8c7c79",
+          "#b0a19e",
+          "#d2c8c6",
+          "#f1eded"
+        ]
+      },
+      "entry-white": {
+        "role": "neutral",
+        "displayName": "Entry White",
+        "canonical": "#ffffff",
+        "oklch": "oklch(100.0% 0.000 89.9)",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#242424",
+          "#404040",
+          "#5d5d5d",
+          "#808080",
+          "#a4a4a4",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Site headline only, max 11ch."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Site part titles with a boxed part letter."
+      },
+      "panel-title": {
+        "displayName": "Panel Title",
+        "purpose": "Job title or view heading in the extension panel; 2rem under 380px."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Site step and copy titles."
+      },
+      "panel-section": {
+        "displayName": "Panel Section",
+        "purpose": "Section headings in the panel."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Site prose, 40 to 74ch."
+      },
+      "panel-body": {
+        "displayName": "Panel Body",
+        "purpose": "Panel prose and controls."
+      },
+      "label": {
+        "displayName": "Printed Label",
+        "purpose": "Uppercase tracked labels that name a box; 0.82 to 0.92rem."
+      },
+      "typed": {
+        "displayName": "Typed Entry",
+        "purpose": "Applicant values, amounts, scores and evidence in ballpoint blue."
+      }
+    },
+    "shadows": [
+      {
+        "name": "copy-offset",
+        "value": "5px 5px 0 -1px #f6d84a, 9px 9px 0 -1px #f2b8c6",
+        "purpose": "Generated documents in the panel: the canary and pink copies beneath."
+      },
+      {
+        "name": "mark-ring",
+        "value": "0 0 0 1px rgb(251 249 241 / 0.25)",
+        "purpose": "Logo tile hairline on navy (0.3 alpha in the panel)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ink-in",
+        "value": "color 260ms cubic-bezier(0.16, 1, 0.3, 1), border-color 420ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Queued pencil values inking in during preview before write."
+      },
+      {
+        "name": "stamp",
+        "value": "280ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Approved-by-applicant stamp scaling in from 1.25 at -4deg."
+      },
+      {
+        "name": "control",
+        "value": "140ms ease (panel), 160ms ease (site)",
+        "purpose": "Button background, border and color changes."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none",
+        "purpose": "prefers-reduced-motion removes all transitions; inked state shows at once."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "site-stack",
+        "value": "1000px"
+      },
+      {
+        "name": "site-mobile",
+        "value": "700px"
+      },
+      {
+        "name": "panel-width",
+        "value": "452px"
+      },
+      {
+        "name": "panel-narrow",
+        "value": "380px"
+      },
+      {
+        "name": "panel-floor",
+        "value": "320px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Panel main action: navy stamp, inks blue on hover.",
+      "html": "<button class=\"ds-btn-primary\">Check fit</button>",
+      "css": ".ds-btn-primary{font:700 1rem/1.1 var(--printed,\"Barlow Condensed\",\"Arial Narrow\",sans-serif);letter-spacing:0.05em;text-transform:uppercase;min-height:38px;padding:7px 14px;border:1.5px solid transparent;border-radius:0;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;background:var(--navy,#1c2a6b);border-color:var(--navy,#1c2a6b);color:var(--sheet,#fbf9f1)}.ds-btn-primary:hover{background:var(--ink,#2140b8);border-color:var(--ink,#2140b8)}.ds-btn-primary:focus-visible{outline:2px solid var(--ink,#2140b8);outline-offset:2px;}.ds-btn-primary:disabled{opacity:.45;cursor:default}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Panel secondary action: navy outline on the sheet.",
+      "html": "<button class=\"ds-btn-secondary\">Edit profile</button>",
+      "css": ".ds-btn-secondary{font:700 1rem/1.1 var(--printed,\"Barlow Condensed\",\"Arial Narrow\",sans-serif);letter-spacing:0.05em;text-transform:uppercase;min-height:38px;padding:7px 14px;border:1.5px solid transparent;border-radius:0;cursor:pointer;transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease;background:var(--sheet,#fbf9f1);border-color:var(--navy,#1c2a6b);color:var(--navy,#1c2a6b)}.ds-btn-secondary:hover{background:#eef0f8}.ds-btn-secondary:focus-visible{outline:2px solid var(--ink,#2140b8);outline-offset:2px;}"
+    },
+    {
+      "name": "Ink Button",
+      "kind": "button",
+      "refersTo": "button-ink",
+      "description": "Site demo approval: ballpoint blue fill, inverts on hover.",
+      "html": "<button class=\"ds-btn-ink\">Approve &amp; fill</button>",
+      "css": ".ds-btn-ink{font:700 1.05rem \"Barlow Condensed\",\"Arial Narrow\",sans-serif;letter-spacing:.06em;text-transform:uppercase;padding:11px 20px;border:2px solid #2140b8;background:#2140b8;color:#fbf9f1;border-radius:0;cursor:pointer;transition:background-color 160ms ease,color 160ms ease}.ds-btn-ink:hover{background:#fbf9f1;color:#2140b8}.ds-btn-ink:focus-visible{outline:3px solid #2140b8;outline-offset:3px}"
+    },
+    {
+      "name": "Stamp CTA",
+      "kind": "button",
+      "refersTo": "stamp",
+      "description": "Install call to action in the office box: navy block with canary subline.",
+      "html": "<a class=\"ds-stamp\" href=\"#\">Add to Chrome <span>free to start</span></a>",
+      "css": ".ds-stamp{display:grid;padding:14px 16px;background:#1c2a6b;color:#fbf9f1;text-decoration:none;font:700 1.5rem/1 \"Barlow Condensed\",\"Arial Narrow\",sans-serif;letter-spacing:.02em;text-align:center;transition:background-color 160ms ease}.ds-stamp span{margin-top:6px;font-weight:500;font-size:.95rem;letter-spacing:.08em;text-transform:uppercase;color:#f6d84a}.ds-stamp:hover{background:#2140b8}.ds-stamp:focus-visible{outline:3px solid #2140b8;outline-offset:3px}"
+    },
+    {
+      "name": "Panel Input",
+      "kind": "input",
+      "refersTo": "field-input",
+      "description": "Printed label over a white square box with a typed blue entry.",
+      "html": "<label class=\"ds-field\"><span>Email</span><input value=\"zoe@example.test\"></label>",
+      "css": ".ds-field{display:grid;gap:3px;font:500 .86rem/1.2 \"Barlow Condensed\",\"Arial Narrow\",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#1c2a6b}.ds-field input{min-height:38px;background:#fff;border:1px solid #1c2a6b;border-radius:0;color:#2140b8;padding:7px 9px;font:400 .98rem \"Courier Prime\",\"Courier New\",monospace;caret-color:#2140b8}.ds-field input:focus-visible{outline:2px solid #2140b8;outline-offset:2px}"
+    },
+    {
+      "name": "Form Field Box",
+      "kind": "custom",
+      "refersTo": "field",
+      "description": "Site demo cell: numbered printed label, typed entry, red margin note for a gap.",
+      "html": "<div class=\"ds-box\"><span class=\"ds-box-label\"><b>7</b> Kubernetes certification</span><span class=\"ds-box-note\">Not in your profile. Left for you.</span></div>",
+      "css": ".ds-box{display:grid;gap:6px;min-height:78px;padding:8px 12px 10px;border:1px solid #1c2a6b;border-top-width:2px;background:#fbf9f1;align-content:space-between}.ds-box-label{font:500 .92rem \"Barlow Condensed\",\"Arial Narrow\",sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#1c2a6b}.ds-box-label b{display:inline-grid;place-items:center;min-width:1.5em;height:1.5em;margin-right:6px;background:#1c2a6b;color:#fbf9f1;letter-spacing:0}.ds-box-note{font:.95rem \"Courier Prime\",\"Courier New\",monospace;color:#c4312a}.ds-box-note::before{content:\"\";display:inline-block;width:18px;height:2px;margin-right:8px;vertical-align:.3em;background:#c4312a}"
+    },
+    {
+      "name": "Panel Strip",
+      "kind": "nav",
+      "refersTo": "panel-strip",
+      "description": "Navy header with canary rule; current tab inked canary.",
+      "html": "<nav class=\"ds-strip\"><strong>ApplyTally</strong><span><button class=\"ds-tab\" aria-current=\"page\">Job</button><button class=\"ds-tab\">Profile</button></span></nav>",
+      "css": ".ds-strip{display:flex;justify-content:space-between;align-items:center;padding:9px 18px 9px 16px;background:#1c2a6b;color:#fbf9f1;border-bottom:3px solid #f6d84a;font-family:\"Barlow Condensed\",\"Arial Narrow\",sans-serif}.ds-strip strong{font:700 1.45rem/1 \"Barlow Condensed\",\"Arial Narrow\",sans-serif}.ds-tab{min-height:32px;padding:5px 9px;background:transparent;border:0;border-bottom:2px solid transparent;color:#c6cbe6;font:700 .98rem/1.1 \"Barlow Condensed\",\"Arial Narrow\",sans-serif;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:color 140ms ease}.ds-tab:hover{color:#fbf9f1}.ds-tab[aria-current=\"page\"]{color:#f6d84a;border-bottom-color:#f6d84a}.ds-tab:focus-visible{outline:2px solid #f6d84a;outline-offset:2px}"
+    },
+    {
+      "name": "Office Box",
+      "kind": "card",
+      "refersTo": "office",
+      "description": "Red-ruled office-use-only box with typed amounts.",
+      "html": "<aside class=\"ds-office\"><h2>For office use only</h2><div><span>With a tailored résumé</span><b>15¢</b></div><div class=\"cap\"><span>Most you pay in a month</span><b>$20.00</b></div></aside>",
+      "css": ".ds-office{border:2px solid #c4312a;padding:18px 20px 20px;color:#1c2a6b;background:#fbf9f1;font-family:Barlow,\"Segoe UI\",sans-serif}.ds-office h2{margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid #c4312a;font:700 1.05rem \"Barlow Condensed\",\"Arial Narrow\",sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#c4312a}.ds-office div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #c9cee3}.ds-office div.cap{border-bottom:2px solid #1c2a6b;font-weight:500}.ds-office b{font:400 1.15rem \"Courier Prime\",\"Courier New\",monospace;color:#2140b8;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Copy Offset Document",
+      "kind": "card",
+      "refersTo": "document",
+      "description": "Generated document in the panel, sitting on its canary and pink copies.",
+      "html": "<div class=\"ds-doc\"><h3>Zoë Example</h3><p>Backend engineer.</p></div>",
+      "css": ".ds-doc{padding:14px;background:#fff;border:1px solid #cfd3e6;box-shadow:5px 5px 0 -1px #f6d84a,9px 9px 0 -1px #f2b8c6;color:#1c2a6b;font-family:Barlow,\"Segoe UI\",sans-serif}.ds-doc h3{margin:0;font:700 1.1rem/1.15 \"Barlow Condensed\",\"Arial Narrow\",sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Carbon-Copy Application Form",
+    "overview": "ApplyTally looks like Form AT-1, a continuous-feed triplicate carbonless set. A white top sheet sits on a navy desk, with offset canary and pink copies showing at its edges. Printed matter (rules, numbered boxes, condensed labels) is navy form ink. Whatever the applicant supplies is typed in ballpoint blue. Form red marks only gaps, errors and the office-use-only box. The metaphor carries the product's promise: every box filled is one the applicant approved.\n\nThe website is a Persuade surface. It is the form itself: pin-feed margins, perforated parts lettered B to D, a filled demo application with one field left blank, a fee schedule set as the office-use-only column, and the three copies explaining where data goes. The extension panel is an Operate surface in the same world. It is the top sheet in compact form: a navy strip with a canary rule, printed labels, typed entries and square boxes, dense enough for a 452 px popup and still usable at 320 px.\n\nCorners are square, rules are hairlines or dashed perforations, and the only depth is the paper offset of the copies beneath. Fonts are self-hosted (Barlow, Barlow Condensed and Courier Prime, all OFL, from @fontsource). There are no remote assets. Both surfaces run under a CSP that forbids inline script and style. Firebase Hosting serves `style-src 'self'; script-src 'self'` and the MV3 extension uses its default policy. All styling lives in `site/site.css` and `extension/static/panel.css`.",
+    "keyCharacteristics": [
+      "Printed navy, typed blue, red only for gaps and errors.",
+      "Square boxes with numbered labels, hairline and double rules, dashed perforations.",
+      "Canary and pink copies show as offset edges, never as fills for body content on the top sheet.",
+      "Condensed printed labels in uppercase with tracking; entries in a typewriter face.",
+      "Preview before write: queued values are pencilled, then inked."
+    ],
+    "rules": [
+      {
+        "name": "The Two Inks Rule",
+        "body": "Navy is what the form prints. Blue is what the applicant writes. A value that came from the user or their data is typed in blue Courier Prime; a label, heading or rule is navy.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Pen Rule",
+        "body": "Red marks a gap, an error or the office's own box. It is never decoration and never a call to action.",
+        "section": "colors"
+      },
+      {
+        "name": "The Copies Rule",
+        "body": "Canary and pink appear as copies under the top sheet (offset edges, stacked copy cards, the document offset) or as small marks on navy. They do not become generic accent fills.",
+        "section": "colors"
+      },
+      {
+        "name": "The Printed Label Rule",
+        "body": "Labels are condensed, uppercase and tracked, and they name a box. They sit on the box they label. They are not used as decorative headers above headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Typewriter Rule",
+        "body": "Courier Prime is used only for values that are or could be typed into a form: entries, money, scores, URLs and evidence. Prose is never set in it.",
+        "section": "typography"
+      },
+      {
+        "name": "The Carbon Set Rule",
+        "body": "Depth means a copy underneath, and it is always canary then pink, offset down and right. No blurred or ambient shadows.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Logo Rule",
+        "body": "The mark keeps the A-plus-check shape: a paper (sheet) open A stroke and a canary check stroke, both 10.5/128 with round caps, on a navy rounded tile. The shape is never redrawn. It is only recoloured within these three tokens. Source: `extension/static/icons/applytally.svg` and `site/mark.svg`.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do type every user-supplied value in Courier Prime ink (#2140b8) and print every label in navy Barlow Condensed.",
+      "Do keep every box square and build structure from rules: 2 px navy to open, 1 px to box, hairline between rows, dashed to perforate, 3 px double to total.",
+      "Do reserve red for gaps, errors, danger and the office-use-only box.",
+      "Do show values before writing them (pencil, then ink) and label demo data as synthetic.",
+      "Do self-host fonts and keep all style in the stylesheets; the CSP rejects inline style and script.",
+      "Do keep the panel at 452 px and check it at 320 px."
+    ],
+    "donts": [
+      "Don't add blurred, ambient or lifted shadows; the copy offset (canary then pink) is the only depth.",
+      "Don't round corners on boxes, buttons, inputs or meters.",
+      "Don't use canary or pink as general accent fills or text colors on the sheet.",
+      "Don't redraw the mark or recolour it outside navy, paper and canary.",
+      "Don't load remote fonts, images or scripts."
+    ]
+  }
+}

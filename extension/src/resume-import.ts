@@ -76,7 +76,7 @@ export class ResumeImport {
       throw new Error("Paste or choose readable résumé text under 28 KB.");
     }
     return {
-      name: file?.name ?? "Alorun-imported-resume.txt",
+      name: file?.name ?? "ApplyTally-imported-resume.txt",
       data: value,
       format: "text",
     };
@@ -179,7 +179,7 @@ export class ResumeImport {
       const label = el("label", "Résumé version name");
       const name = el("input");
       name.maxLength = 80;
-      if (original.name !== "Alorun-imported-resume.txt")
+      if (original.name !== "ApplyTally-imported-resume.txt")
         name.value = original.name.replace(/\.[^.]+$/, "").slice(0, 80);
       label.append(name);
       const save = button("Save as résumé version", "secondary", () => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { readFileSync, mkdirSync, mkdtempSync } from "node:fs";
@@ -34,13 +34,64 @@ const structured = `<!doctype html><html lang="en"><meta charset="utf-8"><title>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Northstar"},{"@type":"JobPosting","title":"Backend Engineer","hiringOrganization":{"name":"Northstar"},"jobLocation":{"address":{"addressLocality":"Boston"}},"description":"<p>We are hiring for our platform team. This is a full-time opening for a backend engineer.</p><p>Go and PostgreSQL</p><p>Event-driven architecture</p><p>Kubernetes certification</p>"}]}</script>
 <main><h1>Open roles</h1><p>View posting details.</p></main></html>`;
 
+// Fixtures run through `go test` because Windows Application Control blocks
+// freshly compiled test binaries started directly. They stop through a
+// test-only route because killing `go` does not stop its child on Windows.
+function startFixture(name, flag) {
+  const args = ["test", "-count=1", `-run=^${name}$`, "./backend"];
+  // APPLYTALLY_FIXTURE_RUNNER=docker runs the Go fixture in Linux, publishing its
+  // port on loopback only, for hosts whose policy blocks local test binaries.
+  const backend =
+    process.env.APPLYTALLY_FIXTURE_RUNNER === "docker"
+      ? spawn("docker", [
+          "run",
+          "--rm",
+          "-p",
+          "127.0.0.1:3210:3210",
+          "-e",
+          `${flag}=1`,
+          "-e",
+          "APPLYTALLY_FIXTURE_LISTEN=0.0.0.0:3210",
+          "-v",
+          `${resolve(".")}:/src`,
+          "-v",
+          "applytally-gomod:/go/pkg/mod",
+          "-v",
+          "applytally-gocache:/root/.cache/go-build",
+          "-w",
+          "/src",
+          "golang:1.26",
+          "go",
+          ...args,
+        ])
+      : spawn("go", args, {
+          env: { ...process.env, [flag]: "1" },
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+  let text = "";
+  for (const stream of [backend.stdout, backend.stderr]) {
+    stream.on("data", (chunk) => {
+      text += chunk;
+    });
+  }
+  return { backend, output: () => text };
+}
+
+async function stopFixture(backend) {
+  await fetch("http://127.0.0.1:3210/test/shutdown").catch(() => undefined);
+  if (backend.exitCode === null) {
+    await Promise.race([once(backend, "exit"), wait(15000)]);
+  }
+  if (backend.exitCode === null) backend.kill();
+}
+
 async function visible(locator) {
   await locator.waitFor({ state: "visible", timeout: 6500 });
 }
 
-async function eventually(callback, description) {
+async function eventually(callback, description, attempts = 100) {
   let last;
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < attempts; i++) {
     try {
       return await callback();
     } catch (error) {
@@ -55,33 +106,22 @@ test(
   "shipped Chromium extension with Go and fixture upstreams",
   { timeout: 120000 },
   async (t) => {
-    const fixtureDir = mkdtempSync(join(tmpdir(), "alorun-fixture-"));
-    const executable = join(
-      fixtureDir,
-      process.platform === "win32" ? "backend.exe" : "backend",
+    const fixtureDir = mkdtempSync(join(tmpdir(), "applytally-fixture-"));
+    const { backend, output } = startFixture(
+      "TestBrowserFixture",
+      "APPLYTALLY_BROWSER_TEST_SERVER",
     );
-    execFileSync("go", ["test", "-c", "-o", executable, "./backend"], {
-      stdio: "inherit",
-    });
-    const backend = spawn(executable, ["-test.run=^TestBrowserFixture$"], {
-      env: { ...process.env, ALORUN_BROWSER_TEST_SERVER: "1" },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let backendOutput = "";
-    for (const stream of [backend.stdout, backend.stderr]) {
-      stream.on("data", (chunk) => {
-        backendOutput += chunk;
-      });
-    }
-    t.after(() => {
-      if (backend.exitCode === null) backend.kill();
-    });
-    await eventually(async () => {
-      assert.equal(backend.exitCode, null, backendOutput);
-      const health = await fetch("http://127.0.0.1:3210/healthz");
-      assert.equal(health.status, 200);
-      assert.equal(health.headers.get("x-alorun-fixture"), "ready");
-    }, "Go fixture did not start. Stop any backend already on port 3210 before this test.");
+    t.after(() => stopFixture(backend));
+    await eventually(
+      async () => {
+        assert.equal(backend.exitCode, null, output());
+        const health = await fetch("http://127.0.0.1:3210/healthz");
+        assert.equal(health.status, 200);
+        assert.equal(health.headers.get("x-applytally-fixture"), "ready");
+      },
+      "Go fixture did not start. Stop any backend already on port 3210 before this test.",
+      1200,
+    );
 
     const server = createServer((req, res) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -250,7 +290,7 @@ test(
         ]);
         assert.equal(
           download.suggestedFilename(),
-          "Alorun-Backend-Engineer-Resume.docx",
+          "ApplyTally-Backend-Engineer-Resume.docx",
         );
         const downloaded = await readFile(await download.path());
         assert.equal(downloaded.subarray(0, 4).toString("hex"), "504b0304");
@@ -322,7 +362,7 @@ test(
           await page
             .locator("#resume")
             .evaluate((element) => element.files[0].name),
-          "Alorun-Backend-Engineer-Resume.docx",
+          "ApplyTally-Backend-Engineer-Resume.docx",
         );
         assert.equal(
           await page.locator("body").getAttribute("data-submitted"),
@@ -571,6 +611,17 @@ test(
           .getByRole("button", { name: "Open résumé library" })
           .click();
         assert.equal(await panel.locator("#resume-library article").count(), 3);
+        // The tailored copy remembers its job page, so reusing it for another
+        // job is billed as autofill rather than tailoring.
+        const tailoredUrls = await panel.evaluate(async () =>
+          (
+            (await chrome.storage.local.get("resumeLibrary")).resumeLibrary ??
+            []
+          )
+            .filter((version) => version.tailoredFor)
+            .map((version) => version.tailoredUrl),
+        );
+        assert.deepEqual(tailoredUrls, [`${base}/job`]);
         const screenshots = resolve("test-results");
         mkdirSync(screenshots, { recursive: true });
         await panel.evaluate(() => window.scrollTo(0, 0));
@@ -579,6 +630,13 @@ test(
         });
       },
     );
+
+    await t.test("account tab in local mode", async () => {
+      await panel.getByRole("button", { name: "Account", exact: true }).click();
+      await visible(
+        panel.getByText("Accounts and billing are off in local mode."),
+      );
+    });
 
     await t.test("clear profile and narrow layout", async () => {
       await panel.getByRole("button", { name: "Profile", exact: true }).click();
@@ -598,6 +656,147 @@ test(
       await panel.evaluate(() => window.scrollTo(0, 0));
       await panel.screenshot({ path: join(screenshots, "profile-narrow.png") });
     });
+    assert.deepEqual(errors, []);
+  },
+);
+
+test(
+  "hosted mode: email sign-in, account, promo, export, expiry and deletion",
+  { timeout: 120000 },
+  async (t) => {
+    const fixtureDir = mkdtempSync(join(tmpdir(), "applytally-hosted-"));
+    const { backend, output } = startFixture(
+      "TestHostedBrowserFixture",
+      "APPLYTALLY_BROWSER_TEST_HOSTED",
+    );
+    t.after(() => stopFixture(backend));
+    await eventually(
+      async () => {
+        assert.equal(backend.exitCode, null, output());
+        const health = await fetch("http://127.0.0.1:3210/healthz");
+        assert.equal(health.headers.get("x-applytally-fixture"), "ready");
+      },
+      "Hosted Go fixture did not start.",
+      1200,
+    );
+
+    const context = await chromium.launchPersistentContext(
+      join(fixtureDir, "chromium"),
+      {
+        channel: "chromium",
+        headless: true,
+        args: [
+          `--disable-extensions-except=${bundle}`,
+          `--load-extension=${bundle}`,
+        ],
+        viewport: { width: 452, height: 640 },
+      },
+    );
+    t.after(() => context.close());
+    const panel = await context.newPage();
+    const errors = [];
+    panel.on("pageerror", (error) => errors.push(error.message));
+    await panel.goto(`chrome-extension://${extensionId}/panel.html`);
+    const status = (message) => panel.locator("#status").getByText(message);
+
+    await visible(
+      panel.getByRole("heading", { name: "Sign in to ApplyTally" }),
+    );
+    assert.equal(
+      await panel.getByRole("button", { name: "Continue with Google" }).count(),
+      0,
+    );
+    await panel
+      .locator("#account-content")
+      .getByLabel("Email")
+      .fill("applicant@example.test");
+    await panel.getByRole("button", { name: "Email me a code" }).click();
+    await visible(status(/sent a 6-digit code/));
+    const code = await (
+      await fetch(
+        "http://127.0.0.1:3210/test/code?email=applicant@example.test",
+      )
+    ).text();
+    assert.match(code, /^\d{6}$/);
+    await panel
+      .getByLabel(/Code sent to/)
+      .fill(code === "000000" ? "111111" : "000000");
+    await panel.getByRole("button", { name: "Sign in" }).click();
+    await visible(status(/incorrect or expired/));
+    await panel.getByLabel(/Code sent to/).fill(code);
+    await panel.getByRole("button", { name: "Sign in" }).click();
+    await visible(status("Signed in as applicant@example.test."));
+    await visible(panel.getByRole("heading", { name: "Build your profile" }));
+    assert.equal(
+      await panel.getByLabel("Email", { exact: true }).inputValue(),
+      "applicant@example.test",
+    );
+
+    await panel.getByRole("button", { name: "Account", exact: true }).click();
+    await visible(panel.getByText("0 of 20 free applications used"));
+    await visible(panel.getByText("$0.00 of $20.00 this month"));
+    await panel.getByLabel("Promo code").fill("early");
+    await panel.getByRole("button", { name: "Apply" }).click();
+    await visible(status("Code applied. You have 25 free applications left."));
+    await visible(panel.getByText("0 of 25 free applications used"));
+    await visible(panel.getByText("EARLY applied."));
+    const screenshots = resolve("test-results");
+    mkdirSync(screenshots, { recursive: true });
+    await panel.screenshot({ path: join(screenshots, "account.png") });
+
+    const [exported] = await Promise.all([
+      panel.waitForEvent("download"),
+      panel.getByRole("button", { name: "Download my data" }).click(),
+    ]);
+    const data = JSON.parse(await readFile(await exported.path(), "utf8"));
+    assert.equal(data.email, "applicant@example.test");
+    assert.equal(data.promo, "EARLY");
+
+    await panel.getByRole("button", { name: "Sign out" }).click();
+    await visible(status("Signed out."));
+    await visible(
+      panel.getByRole("heading", { name: "Sign in to ApplyTally" }),
+    );
+
+    const signIn = async (email) => {
+      await panel.locator("#account-content").getByLabel("Email").fill(email);
+      await panel.getByRole("button", { name: "Email me a code" }).click();
+      await visible(status(/sent a 6-digit code/));
+      const sent = await (
+        await fetch(`http://127.0.0.1:3210/test/code?email=${email}`)
+      ).text();
+      await panel.getByLabel(/Code sent to/).fill(sent);
+      await panel.getByRole("button", { name: "Sign in" }).click();
+      await visible(status(`Signed in as ${email}.`));
+    };
+    await signIn("second@example.test");
+    // A revoked session sends the applicant back to sign in.
+    await panel.evaluate(async () => {
+      const { session } = await chrome.storage.local.get("session");
+      await chrome.storage.local.set({
+        session: { ...session, token: session.token.slice(0, -4) + "AAAA" },
+      });
+    });
+    await panel.reload();
+    await panel.getByRole("button", { name: "Account", exact: true }).click();
+    await visible(status("Your session ended. Sign in, then try that again."));
+    await visible(
+      panel.getByRole("heading", { name: "Sign in to ApplyTally" }),
+    );
+
+    const restart = await fetch("http://127.0.0.1:3210/test/clock?advance=61");
+    assert.equal(restart.status, 200);
+    await signIn("second@example.test");
+    await panel.getByRole("button", { name: "Account", exact: true }).click();
+    await panel.locator("summary", { hasText: "Delete account" }).click();
+    await panel
+      .getByLabel("Type your account email to confirm")
+      .fill("second@example.test");
+    await panel.getByRole("button", { name: "Delete account" }).click();
+    await visible(status("Your account was deleted."));
+    await visible(
+      panel.getByRole("heading", { name: "Sign in to ApplyTally" }),
+    );
     assert.deepEqual(errors, []);
   },
 );
