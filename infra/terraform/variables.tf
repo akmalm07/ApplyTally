@@ -22,7 +22,7 @@ variable "image" {
 }
 
 variable "extension_origins" {
-  description = "Extension origins allowed to call the API. Firefox and Safari use a random origin per install, so they are allowed by scheme: [\"chrome-extension://<store-id>\", \"moz-extension://*\", \"safari-web-extension://*\"]."
+  description = "Chrome extension origins allowed to call the API, e.g. [\"chrome-extension://<store-id>\"]."
   type        = list(string)
 }
 

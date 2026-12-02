@@ -7,7 +7,7 @@ import type {
 
 // This routine runs in Chrome's isolated world. Keep the reviewed nodes there
 // so page changes cannot redirect an approval to a replacement control.
-export function fillPage(action: FillAction, pageMark: string): FillResult {
+export function fillPage(action: FillAction): FillResult {
   type Entry = {
     node: HTMLInputElement;
     label: string;
@@ -29,14 +29,10 @@ export function fillPage(action: FillAction, pageMark: string): FillResult {
   };
   const world = globalThis as typeof globalThis & {
     applytallyApplicationPlan?: Map<string, Plan>;
-    applytallyPage?: string;
   };
   const plans = (world.applytallyApplicationPlan ??= new Map<string, Plan>());
   const failure = (message: string): FillResult => ({ kind: "error", message });
-  if (
-    window.location.href !== action.url ||
-    world.applytallyPage !== pageMark
-  ) {
+  if (window.location.href !== action.url) {
     return failure(
       "The application page changed. Return to the job and check it again.",
     );

@@ -58,12 +58,14 @@ async function pageSnapshot() {
       func: capturePage,
       world: "ISOLATED",
     });
-    if (injection?.result?.pageMark && injection.result.url === tab.url) {
+    if (
+      injection?.result &&
+      injection.documentId &&
+      injection.result.url === tab.url
+    ) {
       const target: Target = {
         tabId: tab.id!,
-        // Chrome reports the document; elsewhere the page mark alone binds it.
-        ...(injection.documentId && { documentId: injection.documentId }),
-        pageMark: injection.result.pageMark,
+        documentId: injection.documentId,
         url: injection.result.url,
       };
       return { target, posting: injection.result.posting };
@@ -87,11 +89,9 @@ async function applyToTarget(
   try {
     [result] = (
       await chrome.scripting.executeScript({
-        target: target.documentId
-          ? { tabId: target.tabId, documentIds: [target.documentId] }
-          : { tabId: target.tabId },
+        target: { tabId: target.tabId, documentIds: [target.documentId] },
         func: fillPage,
-        args: [action, target.pageMark],
+        args: [action],
         world: "ISOLATED",
       })
     ).map((output) => output.result);
@@ -613,19 +613,11 @@ export async function restoreReview(
     if (tab.id === stored.target.tabId && tab.url === stored.target.url) {
       const [active] = await chrome.scripting.executeScript({
         target: { tabId: stored.target.tabId },
-        func: () => ({
-          url: window.location.href,
-          pageMark: (
-            globalThis as typeof globalThis & { applytallyPage?: string }
-          ).applytallyPage,
-        }),
-        world: "ISOLATED",
+        func: () => window.location.href,
       });
       if (
-        stored.target.pageMark &&
-        active?.result?.pageMark === stored.target.pageMark &&
-        active.documentId === stored.target.documentId &&
-        active.result.url === stored.target.url
+        active?.documentId === stored.target.documentId &&
+        active.result === stored.target.url
       )
         return stored;
     }

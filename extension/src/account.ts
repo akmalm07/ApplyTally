@@ -126,8 +126,7 @@ export class AccountView {
         "intro",
       ),
     );
-    // Safari has no identity API, so it offers emailed codes only.
-    if (config.googleClientId && chrome.identity?.launchWebAuthFlow) {
+    if (config.googleClientId) {
       const clientId = config.googleClientId;
       wrap.append(
         button("Continue with Google", "primary wide", () => {

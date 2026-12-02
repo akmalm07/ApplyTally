@@ -48,6 +48,6 @@ Autofill is bound to the active tab, URL, document, and reviewed controls. It le
 - The browser suite starts its own Go and upstream fixtures on port 3210, in local and hosted mode. Stop a running development backend before running the suite. It uses synthetic data and makes no provider calls. If Windows Application Control blocks Go test binaries, run `$env:APPLYTALLY_FIXTURE_RUNNER="docker"; npm test` to run the fixtures in Linux Docker.
 - `terraform -chdir=infra/terraform validate`, and `docker build .` for the Cloud Run image.
 - Preview the website with `npx http-server site -p 4173`.
-- `npm run lint:firefox` checks the Firefox build. Store builds and uploads for Chrome, Firefox and Safari are described in [docs/publishing.md](docs/publishing.md).
+- `npm run package` builds the Chrome Web Store upload; see [docs/publishing.md](docs/publishing.md). Firefox and Safari targets live on the `firefox` branch.
 
 Provider references are [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [OpenAI embeddings](https://platform.openai.com/docs/api-reference/embeddings), [TypeSafe's Jev API](https://api.typesafe.ai/redoc), and [GitHub public repositories](https://docs.github.com/en/rest/repos/repos#list-repositories-for-a-user).

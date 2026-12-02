@@ -4,7 +4,6 @@ import type { Profile, ProfileDraft, Review } from "./contracts.js";
 import { JobView, restoreReview, type Tier } from "./job.js";
 import { ProfileView } from "./profile.js";
 import { clearResumeLibrary, ResumeLibraryView } from "./resume-library.js";
-import { browser } from "./config.js";
 import { sessionEmail } from "./session.js";
 import { byId, status } from "./ui.js";
 
@@ -138,51 +137,12 @@ for (const tab of tabs) {
 }
 
 // The toolbar popup has no tab of its own; the panel opened as a page does.
-let inTab = false;
 void chrome.tabs.getCurrent().then((tab) => {
-  inTab = Boolean(tab);
   if (tab) document.documentElement.dataset.surface = "tab";
 });
 
-// Firefox can close the toolbar popup when a file picker opens, losing the
-// choice. There, file pickers continue in a tab; the profile draft is kept in
-// session storage, so the tab resumes where the popup was.
-if (browser === "firefox") {
-  document.addEventListener(
-    "click",
-    (event) => {
-      const input = event.target;
-      if (
-        inTab ||
-        !(input instanceof HTMLInputElement) ||
-        input.type !== "file"
-      )
-        return;
-      event.preventDefault();
-      const view = (["job", "profile", "resumes", "account"] as const).find(
-        (name) => !byId(`${name}-view`).hidden,
-      );
-      const url = new URL(chrome.runtime.getURL("panel.html"));
-      if (view) url.searchParams.set("view", view);
-      void chrome.tabs.create({ url: url.href }).then(() => window.close());
-    },
-    true,
-  );
-}
-
-function requestedView(): View | undefined {
-  const view = new URLSearchParams(location.search).get("view");
-  return view === "job" ||
-    view === "profile" ||
-    view === "resumes" ||
-    view === "account"
-    ? view
-    : undefined;
-}
-
 async function start() {
-  // Chrome only: keep stored profiles away from injected page scripts.
-  await chrome.storage.local.setAccessLevel?.({
+  await chrome.storage.local.setAccessLevel({
     accessLevel: "TRUSTED_CONTEXTS",
   });
   const [stored, draft] = await Promise.all([
@@ -195,12 +155,7 @@ async function start() {
   jobView.load(profile, profile ? await restoreReview(profile) : undefined);
   const signIn = await account.needsSignIn().catch(() => false);
   if (!signIn) profileView.suggestEmail(await sessionEmail());
-  show(
-    signIn
-      ? "account"
-      : (requestedView() ??
-          (profile && !draft.profileDraft ? "job" : "profile")),
-  );
+  show(signIn ? "account" : profile && !draft.profileDraft ? "job" : "profile");
 }
 void start()
   .catch(() => {

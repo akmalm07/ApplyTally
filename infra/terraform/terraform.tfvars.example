@@ -1,7 +1,7 @@
 project_id        = "applytally-prod"
 region            = "us-central1"
 site_url          = "https://applytally.app"
-extension_origins = ["chrome-extension://<chrome-web-store-extension-id>", "moz-extension://*", "safari-web-extension://*"]
+extension_origins = ["chrome-extension://<chrome-web-store-extension-id>"]
 google_client_id  = "<id>.apps.googleusercontent.com"
 telnyx_from       = "login@mail.applytally.app"
 # image is set by scripts/deploy.ps1 after the first apply

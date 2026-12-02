@@ -18,10 +18,6 @@ import (
 const address = "127.0.0.1:3210"
 const extensionOrigin = "chrome-extension://gafjfjemejpobbmdbjofmkcajknkcefc"
 
-// Firefox and Safari give each installation a random extension origin, so
-// they are allowed by scheme. Web pages cannot send these origins.
-var anyInstallOrigins = []string{"moz-extension://*", "safari-web-extension://*"}
-
 type server struct {
 	models  modelProvider
 	github  gitHubImporter
@@ -108,7 +104,7 @@ func envOr(key, fallback string) string {
 
 // newServer is the single-user loopback service used for local development.
 func newServer(models modelProvider, github gitHubImporter, origin string) http.Handler {
-	return build(&server{models: models, github: github, origins: originSet(append([]string{origin}, anyInstallOrigins...)), slots: make(chan struct{}, 3)})
+	return build(&server{models: models, github: github, origins: originSet([]string{origin}), slots: make(chan struct{}, 3)})
 }
 
 // newHostedServer requires a signed-in account for every AI-backed route and
@@ -117,7 +113,7 @@ func newHostedServer(models modelProvider, github gitHubImporter, origins []stri
 	return build(&server{models: models, github: github, origins: originSet(origins), slots: make(chan struct{}, 12), cloud: cloud})
 }
 
-// originSet keeps exact origins and "scheme://*" entries.
+// originSet keeps the configured origins, ignoring blanks.
 func originSet(origins []string) map[string]bool {
 	allowed := map[string]bool{}
 	for _, origin := range origins {
@@ -128,14 +124,9 @@ func originSet(origins []string) map[string]bool {
 	return allowed
 }
 
-// originAllowed accepts a listed origin, or a single-host origin whose scheme
-// is listed as "scheme://*".
+// originAllowed accepts only an exactly listed origin.
 func (s *server) originAllowed(origin string) bool {
-	scheme, host, ok := strings.Cut(origin, "://")
-	if !ok || host == "" || host == "*" {
-		return false
-	}
-	return s.origins[origin] || (!strings.ContainsAny(host, "/:@?#*") && s.origins[scheme+"://*"])
+	return origin != "" && s.origins[origin]
 }
 
 func build(s *server) http.Handler {

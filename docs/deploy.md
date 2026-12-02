@@ -48,7 +48,7 @@ Build the Chrome Web Store package against the hosted API:
 $env:APPLYTALLY_API_BASE="https://<api-url>"; $env:APPLYTALLY_STORE_BUILD="1"; npm run build
 ```
 
-Add the store's `chrome-extension://<id>` origin to `extension_origins`. Keep `moz-extension://*` and `safari-web-extension://*` there for Firefox and Safari, which give every installation a random origin.
+Add the store's `chrome-extension://<id>` origin to `extension_origins`.
 
 ## Pricing and the promo code
 
