@@ -8,6 +8,7 @@
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
     <link rel="stylesheet" href="/site.css" />
+    <script type="module" src="/nav.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -18,7 +19,9 @@
         <a href="/#how">How it works</a>
         <a href="/#fees">Pricing</a>
         <a href="/privacy/">Privacy</a>
-        <a class="stamp-link" href="/install/">Add to Chrome</a>
+        <a class="nav-account" href="/login/" data-signed-out>Log in</a>
+        <a class="stamp-link" href="/register/" data-signed-out>Register</a>
+        <a class="stamp-link" href="/account/" data-signed-in hidden>Account</a>
       </nav>
     </header>
     <div class="feed">
@@ -37,7 +40,7 @@
           <ul>
             <li>Your email address and whether you signed in with Google.</li>
             <li>For each counted application: job title, employer, location, page link, whether it was autofilled or used a tailored résumé, and the charge. This is how the same job is never billed twice.</li>
-            <li>Monthly usage totals, any promo code you redeemed, and your Stripe customer reference. Card details are held by Stripe, not by ApplyTally.</li>
+            <li>Monthly usage totals, your prepaid credit balance and purchases, any promo code you redeemed, your Stripe customer reference, and the brand and last four digits of a card saved for monthly billing. Card numbers are entered in Stripe's form embedded on the account page and go straight to Stripe; ApplyTally never receives them.</li>
           </ul>
           <h2>Sent to service providers to do the work</h2>
           <ul>
@@ -56,7 +59,7 @@
     </div>
     <footer class="colophon">
       <p>ApplyTally · Form AT-1</p>
-      <nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/install/">Install</a><a href="/#fees">Pricing</a></nav>
+      <nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/install/">Install</a><a href="/#fees">Pricing</a><a href="/account/">Account</a></nav>
     </footer>
   </body>
 </html>

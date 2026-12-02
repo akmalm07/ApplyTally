@@ -43,6 +43,11 @@ variable "google_client_id" {
   default     = ""
 }
 
+variable "stripe_publishable_key" {
+  description = "Stripe publishable key (pk_live_ or pk_test_) the website uses for embedded payment. It is public by design."
+  type        = string
+}
+
 variable "telnyx_from" {
   description = "Verified sender address for sign-in codes, e.g. login@mail.applytally.app."
   type        = string

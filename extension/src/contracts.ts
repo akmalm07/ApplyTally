@@ -172,8 +172,12 @@ export interface Account {
   month: string;
   monthCents: number;
   monthCount: number;
+  monthCreditCents: number;
   paymentReady: boolean;
   pastDue: boolean;
+  creditCents: number;
+  cardBrand?: string;
+  cardLast4?: string;
   promo: string;
   pricing: Pricing;
 }

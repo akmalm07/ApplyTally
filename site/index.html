@@ -15,6 +15,7 @@
     <link rel="preload" href="/fonts/barlow-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/courier-prime-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/site.css" />
+    <script type="module" src="/nav.js"></script>
     <script src="/site.js" defer></script>
   </head>
   <body>
@@ -29,7 +30,9 @@
         <a href="#how">How it works</a>
         <a href="#fees">Pricing</a>
         <a href="#copies">Privacy</a>
-        <a class="stamp-link" href="/install/">Add to Chrome</a>
+        <a class="nav-account" href="/login/" data-signed-out>Log in</a>
+        <a class="stamp-link" href="/register/" data-signed-out>Register</a>
+        <a class="stamp-link" href="/account/" data-signed-in hidden>Account</a>
       </nav>
     </header>
 
@@ -92,7 +95,7 @@
               <div class="cap"><dt>Most you pay in a month</dt><dd>$20.00</dd></div>
             </dl>
             <a class="stamp" href="/install/">Add to Chrome <span>free to start</span></a>
-            <p class="office-note">No card until your 21st application. Have a promo code? Enter it under Account in the extension. Each code is limited to its first redeemers.</p>
+            <p class="office-note">Nothing to pay until your 21st application. Then buy prepaid credits or save a card for one monthly bill, on your <a href="/account/">account page</a>. Have a promo code? Enter it under Account in the extension. Each code is limited to its first redeemers.</p>
           </aside>
         </section>
 
@@ -152,7 +155,7 @@
               <p class="fine" data-explain>60 paid jobs: 20 tailored at 15¢ and 40 autofilled at 5¢.</p>
             </form>
           </div>
-          <p class="fine fees-note">Card payments run through Stripe. Usage is invoiced once a month, and you can see every counted job under Account in the extension.</p>
+          <p class="fine fees-note">Pay with prepaid credits, which are spent first and never expire, or save a card and get one bill a month for what you used. Payments run through Stripe in a form on your ApplyTally account page. Every counted job is listed under Account in the extension.</p>
         </section>
 
         <section id="copies" class="part part-d" aria-labelledby="copies-title">
@@ -193,7 +196,7 @@
         <a href="/privacy/">Privacy</a>
         <a href="/install/">Install</a>
         <a href="#fees">Pricing</a>
-      </nav>
+      <a href="/account/">Account</a></nav>
     </footer>
   </body>
 </html>

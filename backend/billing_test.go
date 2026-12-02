@@ -85,6 +85,24 @@ func (f billingFixture) setUser(t *testing.T, id string, change func(*User)) {
 	}
 }
 
+// setUsage edits the account's usage for the fixture's current month.
+func (f billingFixture) setUsage(t *testing.T, userID string, change func(*MonthUsage)) {
+	t.Helper()
+	id := userID + "_" + monthOf(f.clock.now())
+	err := f.store.Tx(context.Background(), func(tx Tx) error {
+		var usage MonthUsage
+		if _, err := tx.Get("usage", id, &usage); err != nil {
+			return err
+		}
+		usage.UserID, usage.Month = userID, monthOf(f.clock.now())
+		change(&usage)
+		return tx.Set("usage", id, usage)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func job(n int, tier string) ApplicationInput {
 	return ApplicationInput{URL: fmt.Sprintf("https://jobs.example.test/role/%d?utm_source=x", n), Title: fmt.Sprintf("Engineer %d", n), Organization: "Northstar", Location: "Boston", Tier: tier}
 }
@@ -429,6 +447,10 @@ type fakeStripe struct {
 	mu       sync.Mutex
 	requests []string
 	keys     map[string]int
+	// intents holds created Payment/SetupIntents by ID as Stripe would return
+	// them; status, when set, overrides "succeeded".
+	intents map[string]map[string]any
+	status  string
 }
 
 func (s *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -444,13 +466,49 @@ func (s *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad key", 401)
 		return
 	}
+	if s.intents == nil {
+		s.intents = map[string]map[string]any{}
+	}
+	status := s.status
+	if status == "" {
+		status = "succeeded"
+	}
 	switch {
 	case r.URL.Path == "/v1/customers":
 		_, _ = io.WriteString(w, `{"id":"cus_1"}`)
-	case r.URL.Path == "/v1/checkout/sessions":
-		_, _ = io.WriteString(w, `{"url":"https://checkout.stripe.test/s"}`)
-	case strings.HasPrefix(r.URL.Path, "/v1/setup_intents/"):
-		_, _ = io.WriteString(w, `{"customer":"cus_1","payment_method":"pm_1","status":"succeeded"}`)
+	case r.Method == "POST" && (r.URL.Path == "/v1/payment_intents" || r.URL.Path == "/v1/setup_intents"):
+		prefix := "pi_"
+		if r.URL.Path == "/v1/setup_intents" {
+			prefix = "seti_"
+		}
+		id := fmt.Sprintf("%stest%08d", prefix, len(s.intents)+1)
+		amount, _ := strconv.Atoi(form.Get("amount"))
+		metadata := map[string]string{"applytally_user": form.Get("metadata[applytally_user]")}
+		if credits := form.Get("metadata[applytally_credits]"); credits != "" {
+			metadata["applytally_credits"] = credits
+		}
+		intent := map[string]any{"id": id, "client_secret": id + "_secret_x", "amount": amount, "currency": form.Get("currency"),
+			"customer": form.Get("customer"), "metadata": metadata}
+		if prefix == "seti_" {
+			intent["payment_method"] = map[string]any{"id": fmt.Sprintf("pm_%d", len(s.intents)+1), "card": map[string]string{"brand": "visa", "last4": "4242"}}
+		}
+		s.intents[id] = intent
+		_ = json.NewEncoder(w).Encode(intent)
+	case r.Method == "GET" && (strings.HasPrefix(r.URL.Path, "/v1/payment_intents/") || strings.HasPrefix(r.URL.Path, "/v1/setup_intents/")):
+		intent, ok := s.intents[r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]]
+		if !ok {
+			http.Error(w, `{"error":{}}`, 404)
+			return
+		}
+		copied := map[string]any{"status": status}
+		for key, value := range intent {
+			copied[key] = value
+		}
+		_ = json.NewEncoder(w).Encode(copied)
+	case r.Method == "GET" && r.URL.Path == "/v1/invoices":
+		_, _ = io.WriteString(w, `{"data":[{"id":"in_open"}]}`)
+	case strings.HasSuffix(r.URL.Path, "/pay"):
+		_, _ = io.WriteString(w, `{"status":"paid"}`)
 	case r.URL.Path == "/v1/invoices":
 		_, _ = io.WriteString(w, `{"id":"in_1"}`)
 	default:
@@ -548,13 +606,12 @@ func TestHostedAccountFlow(t *testing.T) {
 	if res := hostedCall(handler, "POST", "/v1/applications", token, string(body)); res.Code != 402 || !strings.Contains(res.Body.String(), "payment_required") {
 		t.Fatalf("payment required: %d %s", res.Code, res.Body)
 	}
-	if res := hostedCall(handler, "POST", "/v1/billing/checkout", token, `{}`); res.Code != 200 || !strings.Contains(res.Body.String(), "checkout.stripe.test") {
-		t.Fatalf("checkout: %d %s", res.Code, res.Body)
+	res = hostedCall(handler, "POST", "/v1/billing/card", token, `{}`)
+	var started struct{ Intent, ClientSecret string }
+	if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &started) != nil || !strings.HasPrefix(started.Intent, "seti_") || started.ClientSecret == "" {
+		t.Fatalf("card intent: %d %s", res.Code, res.Body)
 	}
-	var user User
-	userID := ""
-	_ = f.store.Query(context.Background(), Query{Collection: "users"}, func(_ string, data []byte) error { _ = json.Unmarshal(data, &user); userID = user.ID; return nil })
-	event := []byte(`{"id":"evt_1","type":"checkout.session.completed","data":{"object":{"id":"cs_1","customer":"cus_1","setup_intent":"seti_1","client_reference_id":"` + userID + `"}}}`)
+	event := []byte(`{"id":"evt_1","type":"setup_intent.succeeded","data":{"object":{"id":"` + started.Intent + `","customer":"cus_1"}}}`)
 	badHook := httptest.NewRequest("POST", "/v1/billing/webhook", strings.NewReader(string(event)))
 	badHook.Header.Set("Content-Type", "application/json")
 	badHook.Header.Set("Stripe-Signature", stripeSignature("wrong", f.clock.t.Unix(), event))
@@ -574,6 +631,9 @@ func TestHostedAccountFlow(t *testing.T) {
 	}
 	if res := hostedCall(handler, "GET", "/v1/account", token, ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"monthCents":15`) || !strings.Contains(res.Body.String(), "Engineer 99") {
 		t.Fatalf("account: %d %s", res.Code, res.Body)
+	}
+	if res := hostedCall(handler, "GET", "/v1/billing", token, ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"cardLast4":"4242"`) {
+		t.Fatalf("billing: %d %s", res.Code, res.Body)
 	}
 	if !strings.Contains(strings.Join(stripe.requests, "\n"), "invoice_settings%5Bdefault_payment_method%5D=pm_1") {
 		t.Fatalf("default payment method not set: %v", stripe.requests)

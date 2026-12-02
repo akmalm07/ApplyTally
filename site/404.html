@@ -9,6 +9,7 @@
     <link rel="icon" href="/mark.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32" />
     <link rel="stylesheet" href="/site.css" />
+    <script type="module" src="/nav.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">Skip to content</a>
@@ -19,7 +20,9 @@
         <a href="/#how">How it works</a>
         <a href="/#fees">Pricing</a>
         <a href="/privacy/">Privacy</a>
-        <a class="stamp-link" href="/install/">Add to Chrome</a>
+        <a class="nav-account" href="/login/" data-signed-out>Log in</a>
+        <a class="stamp-link" href="/register/" data-signed-out>Register</a>
+        <a class="stamp-link" href="/account/" data-signed-in hidden>Account</a>
       </nav>
     </header>
     <div class="feed">
@@ -33,7 +36,7 @@
     </div>
     <footer class="colophon">
       <p>ApplyTally · Form AT-1</p>
-      <nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/install/">Install</a><a href="/#fees">Pricing</a></nav>
+      <nav aria-label="Footer"><a href="/privacy/">Privacy</a><a href="/install/">Install</a><a href="/#fees">Pricing</a><a href="/account/">Account</a></nav>
     </footer>
   </body>
 </html>

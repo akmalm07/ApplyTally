@@ -20,15 +20,17 @@ import (
 // cloudServices exist only in hosted mode. Local mode keeps the original
 // single-user loopback behavior without accounts or billing.
 type cloudServices struct {
-	auth              *authService
-	billing           *billingService
-	stripe            stripeClient
-	scheduler         *googleVerifier
-	publicURL         string
-	siteURL           string
-	schedulerAccount  string
-	dailyRequestLimit int
-	signInsPerIPHour  int
+	auth    *authService
+	billing *billingService
+	stripe  stripeClient
+	// stripePublishableKey lets the website load Stripe.js for embedded payment.
+	stripePublishableKey string
+	scheduler            *googleVerifier
+	publicURL            string
+	siteURL              string
+	schedulerAccount     string
+	dailyRequestLimit    int
+	signInsPerIPHour     int
 }
 
 type userKey struct{}
@@ -132,8 +134,11 @@ func (c *cloudServices) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/account/delete", c.requireUser(c.deleteAccount))
 	mux.HandleFunc("POST /v1/applications", c.requireUser(c.recordApplication))
 	mux.HandleFunc("POST /v1/promo", c.requireUser(c.redeemPromo))
-	mux.HandleFunc("POST /v1/billing/checkout", c.requireUser(c.checkout))
-	mux.HandleFunc("POST /v1/billing/portal", c.requireUser(c.portal))
+	mux.HandleFunc("GET /v1/billing", c.requireUser(c.billingPage))
+	mux.HandleFunc("POST /v1/billing/credits", c.requireUser(c.buyCredits))
+	mux.HandleFunc("POST /v1/billing/card", c.requireUser(c.addCard))
+	mux.HandleFunc("POST /v1/billing/card/remove", c.requireUser(c.removeCard))
+	mux.HandleFunc("POST /v1/billing/confirm", c.requireUser(c.confirmIntent))
 	mux.HandleFunc("POST /v1/billing/webhook", c.webhook)
 	mux.HandleFunc("POST /internal/billing/close", c.closeMonth)
 }
@@ -144,6 +149,8 @@ func (s *server) configHandler(w http.ResponseWriter, r *http.Request) {
 		config["googleClientId"] = s.cloud.auth.googleClientID
 		config["pricing"] = s.cloud.billing.pricing
 		config["siteUrl"] = s.cloud.siteURL
+		config["stripePublishableKey"] = s.cloud.stripePublishableKey
+		config["creditPacks"] = creditPacks
 	}
 	writeJSON(w, http.StatusOK, config)
 }
@@ -286,48 +293,19 @@ func (c *cloudServices) customer(ctx context.Context, user User) (string, error)
 	})
 }
 
-func (c *cloudServices) checkout(w http.ResponseWriter, r *http.Request) {
-	user, _ := currentUser(r)
-	customer, err := c.customer(r.Context(), user)
-	if err == nil {
-		var link string
-		link, err = c.stripe.setupCheckout(r.Context(), customer, user.ID, c.siteURL+"/billing/done/", c.siteURL+"/billing/canceled/")
-		if err == nil {
-			writeJSON(w, http.StatusOK, map[string]string{"url": link})
-			return
-		}
-	}
-	writeError(w, http.StatusBadGateway, errBilling)
-}
-
-func (c *cloudServices) portal(w http.ResponseWriter, r *http.Request) {
-	user, _ := currentUser(r)
-	if user.StripeCustomer == "" {
-		writeError(w, http.StatusConflict, errors.New("Add a card first."))
-		return
-	}
-	link, err := c.stripe.portal(r.Context(), user.StripeCustomer, c.siteURL+"/billing/done/")
-	if err != nil {
-		writeError(w, http.StatusBadGateway, errBilling)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]string{"url": link})
-}
-
 type stripeEvent struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
 	Data struct {
 		Object struct {
-			ID                string            `json:"id"`
-			Customer          string            `json:"customer"`
-			SetupIntent       string            `json:"setup_intent"`
-			ClientReferenceID string            `json:"client_reference_id"`
-			Metadata          map[string]string `json:"metadata"`
+			ID       string `json:"id"`
+			Customer string `json:"customer"`
 		} `json:"object"`
 	} `json:"data"`
 }
 
+// webhook backs up the website's confirm call: payments and saved cards are
+// re-read from Stripe by ID, so only the signature and the ID are trusted.
 func (c *cloudServices) webhook(w http.ResponseWriter, r *http.Request) {
 	payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 256000))
 	if err != nil || !c.stripe.verifyWebhook(payload, r.Header.Get("Stripe-Signature")) {
@@ -343,22 +321,23 @@ func (c *cloudServices) webhook(w http.ResponseWriter, r *http.Request) {
 	var update func(*User)
 	userID := ""
 	switch event.Type {
-	case "checkout.session.completed":
-		if object.SetupIntent == "" || !validID.MatchString(object.ClientReferenceID) {
+	case "payment_intent.succeeded", "setup_intent.succeeded":
+		if !validIntent.MatchString(object.ID) {
 			break
 		}
-		if _, err := c.stripe.setDefaultPaymentMethod(r.Context(), object.SetupIntent); err != nil {
+		apply := c.applyCredits
+		if event.Type == "setup_intent.succeeded" {
+			apply = c.applyCard
+		}
+		// Other payments on the Stripe account are not ApplyTally's to handle.
+		if err := apply(r.Context(), object.ID, ""); err != nil && !errors.As(err, new(requestError)) && !errors.Is(err, errPaymentPending) {
 			writeError(w, http.StatusBadGateway, errBilling)
 			return
 		}
-		userID = object.ClientReferenceID
-		update = func(u *User) { u.PaymentReady, u.PastDue = true, false }
 	case "invoice.payment_failed":
 		userID, update = c.userForCustomer(r.Context(), object.Customer), func(u *User) { u.PastDue = true }
 	case "invoice.paid":
 		userID, update = c.userForCustomer(r.Context(), object.Customer), func(u *User) { u.PastDue = false }
-	case "customer.subscription.deleted", "payment_method.detached":
-		// Card removal is handled when the next invoice fails.
 	}
 	if update != nil && userID != "" {
 		err := c.auth.store.Tx(r.Context(), func(tx Tx) error {
@@ -366,9 +345,6 @@ func (c *cloudServices) webhook(w http.ResponseWriter, r *http.Request) {
 			found, err := tx.Get("users", userID, &user)
 			if err != nil || !found {
 				return err
-			}
-			if event.Type == "checkout.session.completed" && user.StripeCustomer != object.Customer {
-				return nil
 			}
 			update(&user)
 			return tx.Set("users", userID, user)
@@ -524,11 +500,12 @@ func newCloudServices(ctx context.Context, client *http.Client) (*cloudServices,
 		billing: &billingService{store: store, pricing: pricing, promo: promo, now: now},
 		stripe: stripeClient{client: client, base: "https://api.stripe.com", key: os.Getenv("STRIPE_SECRET_KEY"),
 			webhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"), now: now},
-		scheduler:         google,
-		publicURL:         strings.TrimRight(os.Getenv("APPLYTALLY_PUBLIC_URL"), "/"),
-		siteURL:           strings.TrimRight(os.Getenv("APPLYTALLY_SITE_URL"), "/"),
-		schedulerAccount:  os.Getenv("SCHEDULER_SERVICE_ACCOUNT"),
-		dailyRequestLimit: envInt("APPLYTALLY_DAILY_REQUEST_LIMIT", 300),
-		signInsPerIPHour:  envInt("APPLYTALLY_SIGNINS_PER_IP_HOUR", 20),
+		stripePublishableKey: os.Getenv("STRIPE_PUBLISHABLE_KEY"),
+		scheduler:            google,
+		publicURL:            strings.TrimRight(os.Getenv("APPLYTALLY_PUBLIC_URL"), "/"),
+		siteURL:              strings.TrimRight(os.Getenv("APPLYTALLY_SITE_URL"), "/"),
+		schedulerAccount:     os.Getenv("SCHEDULER_SERVICE_ACCOUNT"),
+		dailyRequestLimit:    envInt("APPLYTALLY_DAILY_REQUEST_LIMIT", 300),
+		signInsPerIPHour:     envInt("APPLYTALLY_SIGNINS_PER_IP_HOUR", 20),
 	}, store, nil
 }

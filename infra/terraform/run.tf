@@ -59,6 +59,10 @@ resource "google_cloud_run_v2_service" "api" {
         value = var.google_client_id
       }
       env {
+        name  = "STRIPE_PUBLISHABLE_KEY"
+        value = var.stripe_publishable_key
+      }
+      env {
         name  = "TELNYX_FROM"
         value = var.telnyx_from
       }

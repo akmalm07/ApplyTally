@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -30,14 +31,31 @@ func TestHostedDevServer(t *testing.T) {
 	now := time.Now
 	client := &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	promo := PromoConfig{Code: envOr("APPLYTALLY_DEV_PROMO", "EARLY"), Limit: envInt("APPLYTALLY_DEV_PROMO_LIMIT", 2), FreeApplications: 5}
+	// With sandbox keys in .env the website's embedded payments run against
+	// Stripe's test mode; otherwise a synthetic Stripe stands in. Live keys
+	// are refused here.
+	stripeAPI := stripeClient{client: stripe.Client(), base: stripe.URL, key: "sk_test_synthetic", webhookSecret: "whsec_synthetic", now: now}
+	publishable := ""
+	if key := os.Getenv("STRIPE_SECRET_KEY"); key != "" {
+		if !strings.HasPrefix(key, "sk_test_") && !strings.HasPrefix(key, "rk_test_") {
+			t.Fatal("the development server accepts only Stripe test-mode keys")
+		}
+		publishable = os.Getenv("STRIPE_PUBLISHABLE_KEY")
+		if !strings.HasPrefix(publishable, "pk_test_") {
+			t.Fatal("set STRIPE_PUBLISHABLE_KEY to the matching pk_test_ key")
+		}
+		stripeAPI = stripeClient{client: client, base: "https://api.stripe.com", key: key, webhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"), now: now}
+		t.Log("using Stripe test mode")
+	}
 	cloud := &cloudServices{
-		auth:              &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mail, now: now},
-		billing:           &billingService{store: store, pricing: defaultPricing, promo: staticPromo{promo}, now: now},
-		stripe:            stripeClient{client: stripe.Client(), base: stripe.URL, key: "sk_test_synthetic", webhookSecret: "whsec_synthetic", now: now},
-		scheduler:         &googleVerifier{client: http.DefaultClient, certsURL: "http://127.0.0.1:9/", now: now},
-		publicURL:         "http://127.0.0.1:3210",
-		siteURL:           "http://127.0.0.1:4173",
-		dailyRequestLimit: 300,
+		auth:                 &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mail, now: now},
+		billing:              &billingService{store: store, pricing: defaultPricing, promo: staticPromo{promo}, now: now},
+		stripe:               stripeAPI,
+		stripePublishableKey: publishable,
+		scheduler:            &googleVerifier{client: http.DefaultClient, certsURL: "http://127.0.0.1:9/", now: now},
+		publicURL:            "http://127.0.0.1:3210",
+		siteURL:              "http://127.0.0.1:4173",
+		dailyRequestLimit:    300,
 	}
 	app := newHostedServer(newRemoteModels(client), gitHubImporter{base: "https://api.github.com", client: client}, []string{extensionOrigin}, cloud)
 	userFor := func(email string) (User, bool) {

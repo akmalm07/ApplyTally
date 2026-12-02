@@ -162,10 +162,4 @@ export const api = {
   async deleteAccount(confirm: string): Promise<void> {
     await request("/account/delete", { confirm });
   },
-  async checkout(): Promise<{ url: string }> {
-    return (await request("/billing/checkout", {})).json();
-  },
-  async portal(): Promise<{ url: string }> {
-    return (await request("/billing/portal", {})).json();
-  },
 };

@@ -68,40 +68,107 @@ func (s stripeClient) createCustomer(ctx context.Context, user User) (string, er
 	return customer.ID, err
 }
 
-func (s stripeClient) setupCheckout(ctx context.Context, customer, userID, successURL, cancelURL string) (string, error) {
-	var session struct{ URL string }
-	err := s.call(ctx, http.MethodPost, "/v1/checkout/sessions", url.Values{
-		"mode": {"setup"}, "customer": {customer}, "currency": {"usd"},
-		"payment_method_types[]": {"card"}, "client_reference_id": {userID},
-		"success_url": {successURL}, "cancel_url": {cancelURL},
-		"setup_intent_data[metadata][applytally_user]": {userID},
-	}, "", &session)
-	return session.URL, err
+// stripeIntent is the part of a PaymentIntent or SetupIntent the service
+// reads. The browser confirms intents with Stripe.js; the server always
+// re-reads them from Stripe before granting credits or saving a card.
+type stripeIntent struct {
+	ID           string            `json:"id"`
+	ClientSecret string            `json:"client_secret"`
+	Status       string            `json:"status"`
+	Amount       int               `json:"amount"`
+	Currency     string            `json:"currency"`
+	Customer     string            `json:"customer"`
+	Metadata     map[string]string `json:"metadata"`
+	// PaymentMethod is expanded on SetupIntents.
+	PaymentMethod json.RawMessage `json:"payment_method"`
 }
 
-func (s stripeClient) portal(ctx context.Context, customer, returnURL string) (string, error) {
-	var session struct{ URL string }
-	err := s.call(ctx, http.MethodPost, "/v1/billing_portal/sessions", url.Values{
-		"customer": {customer}, "return_url": {returnURL},
-	}, "", &session)
-	return session.URL, err
+type stripeCard struct {
+	ID   string `json:"id"`
+	Card struct {
+		Brand string `json:"brand"`
+		Last4 string `json:"last4"`
+	} `json:"card"`
 }
 
-func (s stripeClient) setDefaultPaymentMethod(ctx context.Context, setupIntent string) (string, error) {
-	var intent struct {
-		Customer      string `json:"customer"`
-		PaymentMethod string `json:"payment_method"`
-		Status        string `json:"status"`
+// card decodes an expanded payment method; an unexpanded one is only an ID.
+func (i stripeIntent) card() stripeCard {
+	var method stripeCard
+	if json.Unmarshal(i.PaymentMethod, &method) != nil {
+		var id string
+		_ = json.Unmarshal(i.PaymentMethod, &id)
+		method.ID = id
 	}
-	if err := s.call(ctx, http.MethodGet, "/v1/setup_intents/"+url.PathEscape(setupIntent), nil, "", &intent); err != nil {
-		return "", err
-	}
-	if intent.Status != "succeeded" || intent.PaymentMethod == "" || intent.Customer == "" {
-		return "", errBilling
-	}
-	return intent.Customer, s.call(ctx, http.MethodPost, "/v1/customers/"+url.PathEscape(intent.Customer), url.Values{
-		"invoice_settings[default_payment_method]": {intent.PaymentMethod},
+	return method
+}
+
+// createCreditIntent starts a one-off payment for a credit pack.
+func (s stripeClient) createCreditIntent(ctx context.Context, customer, userID string, cents int) (stripeIntent, error) {
+	var intent stripeIntent
+	err := s.call(ctx, http.MethodPost, "/v1/payment_intents", url.Values{
+		"amount": {strconv.Itoa(cents)}, "currency": {"usd"}, "customer": {customer},
+		"automatic_payment_methods[enabled]": {"true"},
+		"description":                        {fmt.Sprintf("ApplyTally credits, $%.2f", float64(cents)/100)},
+		"metadata[applytally_user]":          {userID},
+		"metadata[applytally_credits]":       {strconv.Itoa(cents)},
+	}, "", &intent)
+	return intent, err
+}
+
+// createCardIntent saves a card for monthly, off-session invoices.
+func (s stripeClient) createCardIntent(ctx context.Context, customer, userID string) (stripeIntent, error) {
+	var intent stripeIntent
+	err := s.call(ctx, http.MethodPost, "/v1/setup_intents", url.Values{
+		"customer": {customer}, "usage": {"off_session"},
+		"automatic_payment_methods[enabled]": {"true"},
+		"metadata[applytally_user]":          {userID},
+	}, "", &intent)
+	return intent, err
+}
+
+func (s stripeClient) paymentIntent(ctx context.Context, id string) (stripeIntent, error) {
+	var intent stripeIntent
+	err := s.call(ctx, http.MethodGet, "/v1/payment_intents/"+url.PathEscape(id), nil, "", &intent)
+	return intent, err
+}
+
+func (s stripeClient) setupIntent(ctx context.Context, id string) (stripeIntent, error) {
+	var intent stripeIntent
+	err := s.call(ctx, http.MethodGet, "/v1/setup_intents/"+url.PathEscape(id)+"?expand%5B%5D=payment_method", nil, "", &intent)
+	return intent, err
+}
+
+func (s stripeClient) setDefaultCard(ctx context.Context, customer, paymentMethod string) error {
+	return s.call(ctx, http.MethodPost, "/v1/customers/"+url.PathEscape(customer), url.Values{
+		"invoice_settings[default_payment_method]": {paymentMethod},
 	}, "", nil)
+}
+
+func (s stripeClient) detachCard(ctx context.Context, paymentMethod string) error {
+	return s.call(ctx, http.MethodPost, "/v1/payment_methods/"+url.PathEscape(paymentMethod)+"/detach", url.Values{}, "", nil)
+}
+
+// payOpenInvoices retries unpaid invoices with the new default card and
+// reports whether none remain open.
+func (s stripeClient) payOpenInvoices(ctx context.Context, customer string) bool {
+	var list struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if s.call(ctx, http.MethodGet, "/v1/invoices?status=open&limit=10&customer="+url.QueryEscape(customer), nil, "", &list) != nil {
+		return false
+	}
+	paid := true
+	for _, invoice := range list.Data {
+		var result struct {
+			Status string `json:"status"`
+		}
+		if s.call(ctx, http.MethodPost, "/v1/invoices/"+url.PathEscape(invoice.ID)+"/pay", url.Values{}, "", &result) != nil || result.Status != "paid" {
+			paid = false
+		}
+	}
+	return paid
 }
 
 // invoiceMonth bills one month's capped usage. Idempotency keys make retries

@@ -36,6 +36,34 @@ resource "google_firestore_index" "applications_by_user" {
   }
 }
 
+# Website billing page: an account's credit purchases, newest first.
+resource "google_firestore_index" "payments_by_user" {
+  database   = google_firestore_database.main.name
+  collection = "payments"
+  fields {
+    field_path = "userId"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "created"
+    order      = "DESCENDING"
+  }
+}
+
+# Removing a card: an account's months that have not been invoiced.
+resource "google_firestore_index" "usage_open_by_user" {
+  database   = google_firestore_database.main.name
+  collection = "usage"
+  fields {
+    field_path = "userId"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "invoiced"
+    order      = "ASCENDING"
+  }
+}
+
 # Monthly close: usage for one month that has not been invoiced.
 resource "google_firestore_index" "usage_by_month" {
   database   = google_firestore_database.main.name

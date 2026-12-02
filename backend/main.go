@@ -10,6 +10,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -110,6 +111,12 @@ func newServer(models modelProvider, github gitHubImporter, origin string) http.
 // newHostedServer requires a signed-in account for every AI-backed route and
 // adds accounts, applications, promo codes and billing.
 func newHostedServer(models modelProvider, github gitHubImporter, origins []string, cloud *cloudServices) http.Handler {
+	// The website signs in and pays through the API, so its origin is allowed.
+	if cloud != nil && cloud.siteURL != "" {
+		if site, err := url.Parse(cloud.siteURL); err == nil && site.Scheme != "" && site.Host != "" {
+			origins = append(origins, site.Scheme+"://"+site.Host)
+		}
+	}
 	return build(&server{models: models, github: github, origins: originSet(origins), slots: make(chan struct{}, 12), cloud: cloud})
 }
 

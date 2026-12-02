@@ -102,6 +102,9 @@ ul {
   padding: 0;
   list-style: none;
 }
+[hidden] {
+  display: none !important;
+}
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -995,5 +998,264 @@ h1 {
   }
   * {
     transition: none !important;
+  }
+}
+
+/* Account pages: registration, sign-in and billing share the form's boxes. */
+.form-boxes {
+  margin-top: 28px;
+  display: grid;
+  border-top: 2px solid var(--navy);
+  border-left: 1px solid var(--navy);
+  max-width: 560px;
+}
+.form-boxes .field {
+  min-height: 0;
+  gap: 8px;
+}
+.entry-input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1.5px dotted var(--rule);
+  background: transparent;
+  padding: 4px 0;
+  font: 1.25rem var(--typed);
+  color: var(--ink);
+  caret-color: var(--ink);
+}
+.entry-input:focus-visible {
+  outline: none;
+  border-bottom: 2px solid var(--ink);
+}
+.entry-input.code {
+  letter-spacing: 0.3em;
+  font-variant-numeric: tabular-nums;
+}
+.field.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 0.95rem;
+  color: var(--navy-soft);
+}
+.field.check input,
+.choice input,
+.pack input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+}
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+  padding: 14px 12px;
+  border-right: 1px solid var(--navy);
+  border-bottom: 1px solid var(--navy);
+}
+.form-boxes[aria-busy="true"] {
+  cursor: progress;
+}
+.text-button {
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  font: 500 1rem var(--body);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.text-button:hover {
+  color: var(--navy);
+}
+.text-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.sent {
+  padding: 12px;
+  border-right: 1px solid var(--navy);
+  border-bottom: 1px solid var(--navy);
+  color: var(--navy-soft);
+}
+.typed {
+  font-family: var(--typed);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.status {
+  min-height: 1.5em;
+  margin-top: 16px;
+  color: var(--navy);
+}
+.status.error,
+.pay-error {
+  color: var(--red);
+}
+.switch {
+  margin-top: 8px;
+}
+
+.account {
+  max-width: none;
+}
+.account[aria-busy="true"] .account-grid {
+  opacity: 0.55;
+}
+.account-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 22px;
+}
+.account-head h1 {
+  margin-bottom: 0;
+}
+.account-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 460px);
+  gap: clamp(28px, 5vw, 64px);
+  align-items: start;
+  margin-top: 8px;
+}
+.ledger-col h2 {
+  margin-top: 0;
+}
+.ledger-col h2 + * {
+  margin-top: 4px;
+}
+.ledger-col h2:not(:first-child) {
+  margin-top: 40px;
+}
+.rule-note {
+  margin-top: 12px;
+  max-width: 62ch;
+}
+.past-due {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 2px solid var(--red);
+  color: var(--red);
+}
+[data-remove-card] {
+  margin-top: 10px;
+}
+.history {
+  width: 100%;
+}
+.history tbody th {
+  font-weight: 400;
+}
+
+.office.pay {
+  margin-top: 0;
+  display: grid;
+  gap: 16px;
+}
+.office.pay h2 {
+  margin-bottom: 0;
+}
+.choice,
+.packs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+.option,
+.pack {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--navy);
+  cursor: pointer;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.option:has(input:checked),
+.pack:has(input:checked) {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.option span {
+  display: grid;
+  gap: 2px;
+  font-size: 0.95rem;
+  color: var(--navy-soft);
+}
+.option strong {
+  font: 700 1.2rem/1.1 var(--printed);
+  color: var(--navy);
+}
+.packs {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.packs legend {
+  grid-column: 1 / -1;
+  margin-bottom: 6px;
+}
+.pack {
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+}
+.pack input {
+  position: absolute;
+  opacity: 0;
+}
+.pack strong {
+  font: 700 1.35rem/1 var(--typed);
+  color: var(--ink);
+}
+.pack span {
+  font-size: 0.82rem;
+  line-height: 1.3;
+  color: var(--navy-soft);
+}
+.pack:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.payment-element {
+  min-height: 120px;
+}
+.pay-error:empty {
+  display: none;
+}
+button.stamp {
+  width: 100%;
+  margin-top: 0;
+  border: 0;
+  cursor: pointer;
+}
+button.stamp:disabled {
+  cursor: default;
+  background: var(--navy-soft);
+}
+
+@media (max-width: 1000px) {
+  .account-grid {
+    grid-template-columns: 1fr;
+  }
+  .office.pay {
+    max-width: 560px;
+  }
+}
+@media (max-width: 700px) {
+  .masthead nav a.nav-account:not([hidden]) {
+    display: inline;
+  }
+  .packs {
+    grid-template-columns: 1fr;
+  }
+  .pack {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
   }
 }

@@ -244,60 +244,58 @@ export class AccountView {
       ),
     );
 
+    // Payment happens on the ApplyTally website, in its own embedded form.
     const card = el("section", "", "section");
     card.append(el("h2", "Payment"));
     if (account.pastDue) {
       card.append(
         el(
           "p",
-          "Your last invoice was not paid. Update your card to keep applying.",
+          "Your last monthly bill was not paid. Save a new card or buy credits on the website to keep applying.",
           "notice error",
         ),
       );
     }
-    const cardActions = el("div", "", "actions");
-    if (account.paymentReady) {
-      if (!account.pastDue)
-        card.append(
-          el("p", "Card on file. Usage is invoiced monthly.", "fine"),
-        );
+    const methods: string[] = [];
+    if (account.creditCents > 0)
+      methods.push(`${money(account.creditCents)} in prepaid credits`);
+    if (account.paymentReady)
+      methods.push(
+        `monthly billing to ${account.cardBrand ? account.cardBrand[0]!.toUpperCase() + account.cardBrand.slice(1) : "your card"}${account.cardLast4 ? ` ending ${account.cardLast4}` : ""}`,
+      );
+    card.append(
+      el(
+        "p",
+        methods.length
+          ? `Paying with ${methods.join(", then ")}.`
+          : account.freeRemaining > 0
+            ? `Nothing to pay for your ${account.freeRemaining} remaining free applications.`
+            : "Buy credits or add a card for monthly billing to keep applying.",
+        "fine",
+      ),
+    );
+    const siteUrl = this.config?.siteUrl;
+    if (siteUrl) {
+      const cardActions = el("div", "", "actions");
+      const needsPayment =
+        account.pastDue ||
+        (account.freeRemaining === 0 &&
+          !account.paymentReady &&
+          account.creditCents < pricing.tailoredCents);
       cardActions.append(
         button(
-          account.pastDue ? "Update card" : "Manage billing",
-          account.pastDue ? "primary" : "secondary",
+          methods.length ? "Manage payment" : "Buy credits or add a card",
+          needsPayment ? "primary" : "secondary",
           () => {
-            void perform("Opening billing…", async () => {
-              const { url } = await api.portal();
-              await chrome.tabs.create({ url });
-            });
-          },
-        ),
-      );
-    } else {
-      card.append(
-        el(
-          "p",
-          account.freeRemaining > 0
-            ? `No card needed for your ${account.freeRemaining} remaining free applications.`
-            : "Add a card to keep applying.",
-          "fine",
-        ),
-      );
-      cardActions.append(
-        button(
-          "Add a card",
-          account.freeRemaining > 0 ? "secondary" : "primary",
-          () => {
-            void perform("Opening secure checkout…", async () => {
-              const { url } = await api.checkout();
+            void perform("Opening your account on the website…", async () => {
               this.invalidate();
-              await chrome.tabs.create({ url });
+              await chrome.tabs.create({ url: `${siteUrl}/account/` });
             });
           },
         ),
       );
+      card.append(cardActions);
     }
-    card.append(cardActions);
 
     const promo = el("section", "", "section");
     promo.append(el("h2", "Promo code"));

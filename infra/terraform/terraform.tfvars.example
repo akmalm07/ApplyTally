@@ -3,6 +3,7 @@ region            = "us-central1"
 site_url          = "https://applytally.app"
 extension_origins = ["chrome-extension://<chrome-web-store-extension-id>"]
 google_client_id  = "<id>.apps.googleusercontent.com"
+stripe_publishable_key = "pk_live_..."
 telnyx_from       = "login@mail.applytally.app"
 # image is set by scripts/deploy.ps1 after the first apply
 # billing_account = "000000-000000-000000"

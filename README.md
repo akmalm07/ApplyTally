@@ -26,13 +26,15 @@ Open a single job posting and click ApplyTally in the toolbar. Choose **Check fi
 
 Released builds use `APPLYTALLY_API_BASE=https://<api> npm run build`. In hosted mode the extension asks you to sign in with Google or an emailed code. **Account** shows your free applications, this month's charges, card status, a promo code field and your counted applications. The first 20 applications are free. After that, each job costs 5¢ to autofill or 15¢ with a tailored résumé, and the same job is never charged twice. Charges stop at $20 a month. Payments run through Stripe. The promo code and the number of people who may redeem it are set in the `applytally-promo` cloud secret (see [docs/deploy.md](docs/deploy.md)). **Account › Your data** downloads or deletes the account.
 
-To use the extension as a signed-in customer on your own machine, run the hosted development server. It uses the provider keys in `.env`, keeps accounts in memory and fakes Stripe:
+To use the extension as a signed-in customer on your own machine, run the hosted development server. It uses the provider keys in `.env`, keeps accounts in memory and fakes Stripe unless `STRIPE_SECRET_KEY` (`sk_test_`) and `STRIPE_PUBLISHABLE_KEY` (`pk_test_`) are set in `.env`, in which case the website's payments run against Stripe test mode (live keys are refused):
 
 ```powershell
 docker run --rm -p 127.0.0.1:3210:3210 -v "${PWD}:/src" -w /src -e APPLYTALLY_DEV_HOSTED=1 -e APPLYTALLY_FIXTURE_LISTEN=0.0.0.0:3210 golang:1.26 go test ./backend -run TestHostedDevServer -v -timeout 0
 ```
 
 Read the emailed code from `http://127.0.0.1:3210/test/code?email=<address>`. `http://127.0.0.1:3210/test/user?email=<address>&card=1` stands in for adding a card; `applications=20`, `pastDue=1` and `monthCents=1995` set up the other billing states. The promo code is `EARLY`.
+
+Preview the website at the same time with `npx http-server site -p 4173 --cors`. Register or log in at `http://127.0.0.1:4173/register/`, then buy credits or save a card at `/account/` with [Stripe test cards](https://docs.stripe.com/testing) such as `4242 4242 4242 4242`.
 
 ## Data handling
 

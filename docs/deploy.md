@@ -32,7 +32,7 @@ The hosted stack is serverless and scales to zero:
 
 5. **Telnyx:** verify your sending domain for the `telnyx_from` address. Trial accounts can only email the account owner.
 6. **Google sign-in:** create an OAuth *Web application* client. Add the redirect URI `https://<extension-id>.chromiumapp.org/`, then set `google_client_id`.
-7. **Stripe:** add a webhook endpoint at the `stripe_webhook_url` output for `checkout.session.completed`, `invoice.paid` and `invoice.payment_failed`. Turn on the Customer Portal (payment methods and invoice history).
+7. **Stripe:** set `stripe_publishable_key`. Add a webhook endpoint at the `stripe_webhook_url` output for `payment_intent.succeeded`, `setup_intent.succeeded`, `invoice.paid` and `invoice.payment_failed`. Payment happens on the website's own account page with Stripe's embedded Payment Element; Stripe Checkout and the Customer Portal are not used. Turn on the payment methods you want under **Settings › Payment methods**.
 
 ## Every release
 
@@ -40,7 +40,7 @@ The hosted stack is serverless and scales to zero:
 ./scripts/deploy.ps1 -Project <project>
 ```
 
-This builds and pushes `api:<git-sha>`, runs `terraform apply -var image=...`, and deploys `site/` to Firebase Hosting.
+This builds and pushes `api:<git-sha>`, runs `terraform apply -var image=...`, and deploys `site/` to Firebase Hosting. The script copies the site to `dist/site`, writes the API origin into `config.js` and the Content-Security-Policy, and deploys that copy.
 
 Build the Chrome Web Store package against the hosted API:
 

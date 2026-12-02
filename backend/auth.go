@@ -42,9 +42,15 @@ type User struct {
 	StripeCustomer string `json:"stripeCustomer"`
 	PaymentReady   bool   `json:"paymentReady"`
 	PastDue        bool   `json:"pastDue"`
-	Applications   int    `json:"applications"`
-	BonusFree      int    `json:"bonusFree"`
-	Promo          string `json:"promo"`
+	// PaymentMethod is the saved card for monthly billing.
+	PaymentMethod string `json:"paymentMethod,omitempty"`
+	CardBrand     string `json:"cardBrand,omitempty"`
+	CardLast4     string `json:"cardLast4,omitempty"`
+	// CreditCents is the prepaid balance. Credits are spent before the card.
+	CreditCents  int    `json:"creditCents"`
+	Applications int    `json:"applications"`
+	BonusFree    int    `json:"bonusFree"`
+	Promo        string `json:"promo"`
 }
 
 type emailIndex struct {

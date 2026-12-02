@@ -25,8 +25,8 @@ type Pricing struct {
 
 var defaultPricing = Pricing{FreeApplications: 20, AutofillCents: 5, TailoredCents: 15, MonthlyCapCents: 2000}
 
-var errPaymentRequired = errors.New("Your free applications are used. Add a card to keep applying.")
-var errPastDue = errors.New("Your last invoice was not paid. Update your card to keep applying.")
+var errPaymentRequired = errors.New("Your free applications are used. Buy credits or add a card for monthly billing in your ApplyTally account to keep applying.")
+var errPastDue = errors.New("Your last monthly bill was not paid. Update your card or buy credits in your ApplyTally account to keep applying.")
 
 const (
 	tierAutofill = "autofill"
@@ -60,12 +60,15 @@ type Application struct {
 }
 
 type MonthUsage struct {
-	UserID    string `json:"userId"`
-	Month     string `json:"month"`
-	Cents     int    `json:"cents"`
-	Count     int    `json:"count"`
-	Invoiced  bool   `json:"invoiced"`
-	InvoiceID string `json:"invoiceId"`
+	UserID string `json:"userId"`
+	Month  string `json:"month"`
+	// Cents is billed to the card at month end; CreditCents was paid from
+	// prepaid credits. Both count toward the monthly cap.
+	Cents       int    `json:"cents"`
+	CreditCents int    `json:"creditCents"`
+	Count       int    `json:"count"`
+	Invoiced    bool   `json:"invoiced"`
+	InvoiceID   string `json:"invoiceId"`
 	// StripeCustomer is set only when the account was deleted before this
 	// month was invoiced.
 	StripeCustomer string `json:"stripeCustomer,omitempty"`
@@ -80,27 +83,34 @@ type ApplicationInput struct {
 }
 
 type ChargeResult struct {
-	ApplicationID string  `json:"applicationId"`
-	Tier          string  `json:"tier"`
-	Duplicate     bool    `json:"duplicate"`
-	Free          bool    `json:"free"`
-	ChargedCents  int     `json:"chargedCents"`
-	Account       Account `json:"account"`
+	ApplicationID string `json:"applicationId"`
+	Tier          string `json:"tier"`
+	Duplicate     bool   `json:"duplicate"`
+	Free          bool   `json:"free"`
+	ChargedCents  int    `json:"chargedCents"`
+	// PaidWith is "credits" or "card" when ChargedCents > 0.
+	PaidWith string  `json:"paidWith,omitempty"`
+	Account  Account `json:"account"`
 }
 
 type Account struct {
-	Email         string  `json:"email"`
-	Google        bool    `json:"google"`
-	Applications  int     `json:"applications"`
-	FreeLimit     int     `json:"freeLimit"`
-	FreeRemaining int     `json:"freeRemaining"`
-	Month         string  `json:"month"`
-	MonthCents    int     `json:"monthCents"`
-	MonthCount    int     `json:"monthCount"`
-	PaymentReady  bool    `json:"paymentReady"`
-	PastDue       bool    `json:"pastDue"`
-	Promo         string  `json:"promo"`
-	Pricing       Pricing `json:"pricing"`
+	Email         string `json:"email"`
+	Google        bool   `json:"google"`
+	Applications  int    `json:"applications"`
+	FreeLimit     int    `json:"freeLimit"`
+	FreeRemaining int    `json:"freeRemaining"`
+	Month         string `json:"month"`
+	// MonthCents is everything charged this month, from credits and card.
+	MonthCents       int     `json:"monthCents"`
+	MonthCreditCents int     `json:"monthCreditCents"`
+	MonthCount       int     `json:"monthCount"`
+	PaymentReady     bool    `json:"paymentReady"`
+	PastDue          bool    `json:"pastDue"`
+	CreditCents      int     `json:"creditCents"`
+	CardBrand        string  `json:"cardBrand,omitempty"`
+	CardLast4        string  `json:"cardLast4,omitempty"`
+	Promo            string  `json:"promo"`
+	Pricing          Pricing `json:"pricing"`
 }
 
 type billingService struct {
@@ -241,12 +251,20 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 		delta := price - previous
 		charge := 0
 		if !app.Free {
-			charge = min(delta, max(0, b.pricing.MonthlyCapCents-usage.Cents))
+			charge = min(delta, max(0, b.pricing.MonthlyCapCents-usage.Cents-usage.CreditCents))
 		}
-		if charge > 0 && user.PastDue {
+		// Prepaid credits are spent first; otherwise the charge goes on the
+		// monthly bill for the saved card.
+		paidWith := ""
+		switch {
+		case charge == 0:
+		case user.CreditCents >= charge:
+			paidWith = "credits"
+		case user.PastDue:
 			return errPastDue
-		}
-		if charge > 0 && !user.PaymentReady {
+		case user.PaymentReady:
+			paidWith = "card"
+		default:
 			return errPaymentRequired
 		}
 		app.Tier, app.ListCents, app.Updated = input.Tier, price, now.Unix()
@@ -254,7 +272,12 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 		if input.Title != "" {
 			app.Title, app.Organization, app.Location = clip(input.Title, 300), clip(input.Organization, 200), clip(input.Location, 200)
 		}
-		usage.Cents += charge
+		if paidWith == "credits" {
+			user.CreditCents -= charge
+			usage.CreditCents += charge
+		} else {
+			usage.Cents += charge
+		}
 		if existing == nil {
 			usage.Count++
 		}
@@ -271,7 +294,7 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 		if err := tx.Set("users", userID, user); err != nil {
 			return err
 		}
-		result = ChargeResult{ApplicationID: app.ID, Tier: app.Tier, Free: app.Free, ChargedCents: charge, Account: b.account(user, usage)}
+		result = ChargeResult{ApplicationID: app.ID, Tier: app.Tier, Free: app.Free, ChargedCents: charge, PaidWith: paidWith, Account: b.account(user, usage)}
 		return nil
 	})
 	return result, err
@@ -282,8 +305,9 @@ func (b *billingService) account(user User, usage MonthUsage) Account {
 	return Account{
 		Email: user.Email, Google: user.Google, Applications: user.Applications,
 		FreeLimit: limit, FreeRemaining: max(0, limit-user.Applications),
-		Month: monthOf(b.now()), MonthCents: usage.Cents, MonthCount: usage.Count,
-		PaymentReady: user.PaymentReady, PastDue: user.PastDue, Promo: user.Promo, Pricing: b.pricing,
+		Month: monthOf(b.now()), MonthCents: usage.Cents + usage.CreditCents, MonthCreditCents: usage.CreditCents, MonthCount: usage.Count,
+		PaymentReady: user.PaymentReady, PastDue: user.PastDue, CreditCents: user.CreditCents,
+		CardBrand: user.CardBrand, CardLast4: user.CardLast4, Promo: user.Promo, Pricing: b.pricing,
 	}
 }
 
