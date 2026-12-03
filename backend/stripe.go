@@ -143,6 +143,7 @@ func (s stripeClient) call(ctx context.Context, method, path string, form url.Va
 	}
 	res, err := s.client.Do(req)
 	if err != nil {
+		log.Printf("stripe %s %s: %v", method, strings.SplitN(path, "?", 2)[0], err)
 		return errBilling
 	}
 	defer res.Body.Close()
