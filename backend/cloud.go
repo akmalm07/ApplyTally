@@ -181,8 +181,13 @@ func (c *cloudServices) emailStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := c.auth.startEmail(r.Context(), input.Email)
+	var wait resendWait
 	switch {
-	case errors.Is(err, errThrottled):
+	case errors.As(err, &wait):
+		// retryAfter lets the page count down to the next allowed code.
+		w.Header().Set("Retry-After", strconv.Itoa(wait.seconds))
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": err.Error(), "retryAfter": wait.seconds})
+	case errors.Is(err, errTooManyCodes):
 		writeError(w, http.StatusTooManyRequests, err)
 	case err != nil && strings.HasPrefix(err.Error(), "Enter a valid"):
 		writeError(w, http.StatusBadRequest, err)

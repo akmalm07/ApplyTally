@@ -302,8 +302,17 @@ func TestEmailCodeSignIn(t *testing.T) {
 	if err := f.auth.startEmail(ctx, "Person@Example.test"); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.auth.startEmail(ctx, "person@example.test"); !errors.Is(err, errThrottled) {
-		t.Fatalf("resend within a minute: %v", err)
+	var wait resendWait
+	if err := f.auth.startEmail(ctx, "person@example.test"); !errors.As(err, &wait) || wait.seconds != resendGap {
+		t.Fatalf("immediate resend: %v", err)
+	}
+	f.clock.t = f.clock.t.Add(20 * time.Second)
+	if err := f.auth.startEmail(ctx, "person@example.test"); !errors.As(err, &wait) || wait.seconds != 10 {
+		t.Fatalf("resend after 20s: %v", err)
+	}
+	f.clock.t = f.clock.t.Add(10 * time.Second)
+	if err := f.auth.startEmail(ctx, "person@example.test"); err != nil {
+		t.Fatalf("resend after 30s: %v", err)
 	}
 	code := f.mail.codes["person@example.test"]
 	wrong := "000000"

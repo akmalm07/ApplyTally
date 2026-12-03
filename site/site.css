@@ -1059,6 +1059,67 @@ h1 {
 .form-boxes[aria-busy="true"] {
   cursor: progress;
 }
+.ink-button.working::before {
+  content: "";
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.55em;
+  vertical-align: -0.08em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* A field with a problem flashes red twice, then keeps a red edge and the
+   message until the visitor edits it. */
+.form-boxes .field.invalid {
+  position: relative;
+  box-shadow: inset 0 0 0 2px var(--red);
+  animation: flash-invalid 0.9s ease-out;
+}
+.field.invalid .entry-input {
+  border-bottom-color: var(--red);
+}
+.field-error {
+  display: block;
+  width: 100%;
+  font: 500 0.95rem var(--body);
+  color: var(--red);
+}
+.field.check .field-error {
+  flex-basis: 100%;
+}
+.field.check.invalid {
+  flex-wrap: wrap;
+}
+@keyframes flash-invalid {
+  0%,
+  50% {
+    background: rgb(196 49 42 / 0.14);
+    box-shadow: inset 0 0 0 3px var(--red);
+  }
+  25%,
+  75% {
+    background: transparent;
+    box-shadow: inset 0 0 0 1px var(--red);
+  }
+  100% {
+    background: transparent;
+    box-shadow: inset 0 0 0 2px var(--red);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink-button.working::before,
+  .form-boxes .field.invalid {
+    animation: none;
+  }
+}
 .text-button {
   border: 0;
   padding: 4px 0;

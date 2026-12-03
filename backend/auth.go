@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"math/big"
 	"net/http"
 	"net/mail"
@@ -29,6 +30,9 @@ const sessionLifetime = 30 * 24 * time.Hour
 const codeLifetime = 10 * time.Minute
 const codeAttempts = 5
 const codesPerHour = 5
+
+// resendGap is how long an address waits between sign-in codes.
+const resendGap = 30
 
 var errUnauthorized = errors.New("Sign in to continue.")
 var errCodeInvalid = errors.New("That code is incorrect or expired. Request a new one.")
@@ -117,14 +121,14 @@ func (a *authService) startEmail(ctx context.Context, rawEmail string) error {
 		if _, err := tx.Get("codes", key, &current); err != nil {
 			return err
 		}
-		if now-current.SentAt < 60 {
-			return errThrottled
+		if wait := current.SentAt + resendGap - now; wait > 0 {
+			return resendWait{seconds: int(wait)}
 		}
 		if now-current.HourStart >= 3600 {
 			current.HourStart, current.HourCount = now, 0
 		}
 		if current.HourCount >= codesPerHour {
-			return errThrottled
+			return errTooManyCodes
 		}
 		return tx.Set("codes", key, loginCode{
 			Hash: a.digest("code", email, code), ExpireAt: now + int64(codeLifetime/time.Second),
@@ -137,7 +141,19 @@ func (a *authService) startEmail(ctx context.Context, rawEmail string) error {
 	return a.mailer.sendCode(ctx, email, code)
 }
 
-var errThrottled = errors.New("Please wait a minute before requesting another code.")
+var errThrottled = errors.New("Too many requests. Try again later.")
+
+var errTooManyCodes = errors.New("You have asked for 5 codes this hour. Use the latest one, or try again later.")
+
+// resendWait refuses a new code sent within resendGap of the last one.
+type resendWait struct{ seconds int }
+
+func (e resendWait) Error() string {
+	if e.seconds == 1 {
+		return "Wait 1 second before requesting another code."
+	}
+	return fmt.Sprintf("Wait %d seconds before requesting another code.", e.seconds)
+}
 
 func (a *authService) verifyEmail(ctx context.Context, rawEmail, code string) (User, error) {
 	email, err := normalizeEmail(rawEmail)
@@ -314,11 +330,18 @@ func (m telnyxMailer) sendCode(ctx context.Context, email, code string) error {
 	req.Header.Set("Idempotency-Key", randomID())
 	res, err := m.client.Do(req)
 	if err != nil {
+		log.Printf("telnyx email: %v", err)
 		return errors.New("Could not send the sign-in email. Try again.")
 	}
 	defer res.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 65536))
+	reply, _ := io.ReadAll(io.LimitReader(res.Body, 65536))
 	if res.StatusCode != http.StatusAccepted && res.StatusCode != http.StatusOK {
+		// Telnyx's error describes the request, not the recipient's data.
+		var failure struct {
+			Errors []struct{ Code, Title, Detail string } `json:"errors"`
+		}
+		_ = json.Unmarshal(reply, &failure)
+		log.Printf("telnyx email: HTTP %d %+v", res.StatusCode, failure.Errors)
 		return errors.New("Could not send the sign-in email. Try again.")
 	}
 	return nil

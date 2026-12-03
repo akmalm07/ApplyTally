@@ -8,7 +8,9 @@ const key = "applytally.session";
 export function session() {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "null");
-    return value && typeof value.token === "string" && typeof value.email === "string"
+    return value &&
+      typeof value.token === "string" &&
+      typeof value.email === "string"
       ? value
       : null;
   } catch {
@@ -25,10 +27,11 @@ export function clearSession() {
 }
 
 export class ApiError extends Error {
-  constructor(message, status, code) {
+  constructor(message, status, code, retryAfter = 0) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -46,15 +49,21 @@ export async function api(path, { method = "GET", body } = {}) {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new ApiError("Could not reach ApplyTally. Check your connection and try again.", 0);
+    throw new ApiError(
+      "Could not reach ApplyTally. Check your connection and try again.",
+      0,
+    );
   }
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && current) clearSession();
   if (!response.ok)
     throw new ApiError(
-      typeof data.error === "string" ? data.error : "Something went wrong. Try again.",
+      typeof data.error === "string"
+        ? data.error
+        : "Something went wrong. Try again.",
       response.status,
       data.code,
+      Number.isInteger(data.retryAfter) ? data.retryAfter : 0,
     );
   return data;
 }

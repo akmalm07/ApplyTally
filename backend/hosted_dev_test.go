@@ -47,9 +47,17 @@ func TestHostedDevServer(t *testing.T) {
 		stripeAPI = stripeClient{client: client, base: "https://api.stripe.com", key: key, webhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"), now: now, catalog: &catalogCache{}}
 		t.Log("using Stripe test mode")
 	}
+	// TELNYX_API_KEY and TELNYX_FROM in .env send real sign-in emails; codes
+	// are still captured for /test/code.
+	var mailer mailer = mail
+	if os.Getenv("TELNYX_API_KEY") != "" && os.Getenv("TELNYX_FROM") != "" {
+		mailer = teeMailer{mail, telnyxMailer{client: client, endpoint: "https://api.telnyx.com/v2/email_messages",
+			key: os.Getenv("TELNYX_API_KEY"), from: os.Getenv("TELNYX_FROM")}}
+		t.Log("sending sign-in codes through Telnyx")
+	}
 	cloud := &cloudServices{
 		// GOOGLE_CLIENT_ID from .env enables real Google sign-in locally.
-		auth: &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mail, now: now,
+		auth: &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mailer, now: now,
 			google:         &googleVerifier{client: client, certsURL: "https://www.googleapis.com/oauth2/v3/certs", now: now},
 			googleClientID: os.Getenv("GOOGLE_CLIENT_ID")},
 		billing:              &billingService{store: store, pricing: defaultPricing, promo: staticPromo{promo}, now: now},
@@ -132,4 +140,15 @@ func TestHostedDevServer(t *testing.T) {
 	if err := server.Serve(listener); err != http.ErrServerClosed {
 		t.Fatal(err)
 	}
+}
+
+// teeMailer captures the code and also delivers it.
+type teeMailer struct {
+	capture *captureMailer
+	deliver mailer
+}
+
+func (m teeMailer) sendCode(ctx context.Context, email, code string) error {
+	_ = m.capture.sendCode(ctx, email, code)
+	return m.deliver.sendCode(ctx, email, code)
 }
