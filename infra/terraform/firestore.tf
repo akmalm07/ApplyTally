@@ -36,6 +36,24 @@ resource "google_firestore_index" "applications_by_user" {
   }
 }
 
+# Backfill the current free allowance from an account's existing jobs.
+resource "google_firestore_index" "applications_by_user_created" {
+  database   = google_firestore_database.main.name
+  collection = "applications"
+  fields {
+    field_path = "userId"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "primary"
+    order      = "ASCENDING"
+  }
+  fields {
+    field_path = "created"
+    order      = "ASCENDING"
+  }
+}
+
 # Website billing page: an account's credit purchases, newest first.
 resource "google_firestore_index" "payments_by_user" {
   database   = google_firestore_database.main.name

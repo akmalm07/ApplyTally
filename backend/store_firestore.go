@@ -3,9 +3,11 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"cloud.google.com/go/firestore"
+	pb "cloud.google.com/go/firestore/apiv1/firestorepb"
 	"google.golang.org/api/iterator"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -46,6 +48,19 @@ func (t *firestoreTx) Get(collection, id string, target any) (bool, error) {
 	return true, fromFirestore(snapshot.Data(), target)
 }
 
+func (t *firestoreTx) Count(ctx context.Context, q Query) (int, error) {
+	query := firestoreQuery(t.client, q)
+	result, err := query.NewAggregationQuery().WithCount("count").Transaction(t.tx).Get(ctx)
+	if err != nil {
+		return 0, err
+	}
+	count, ok := result["count"].(*pb.Value)
+	if !ok {
+		return 0, errors.New("store: missing count")
+	}
+	return int(count.GetIntegerValue()), nil
+}
+
 func (t *firestoreTx) Set(collection, id string, value any) error {
 	fields, err := toFirestore(value)
 	if err != nil {
@@ -58,10 +73,13 @@ func (t *firestoreTx) Delete(collection, id string) error {
 	return t.tx.Delete(t.client.Collection(collection).Doc(id))
 }
 
-func (s *firestoreStore) Query(ctx context.Context, q Query, each func(string, []byte) error) error {
-	query := s.client.Collection(q.Collection).Query
+func firestoreQuery(client *firestore.Client, q Query) firestore.Query {
+	query := client.Collection(q.Collection).Query
 	for key, value := range q.Equal {
 		query = query.Where(key, "==", value)
+	}
+	for key, minimum := range q.AtLeast {
+		query = query.Where(key, ">=", minimum)
 	}
 	if q.OrderBy != "" {
 		direction := firestore.Asc
@@ -73,6 +91,11 @@ func (s *firestoreStore) Query(ctx context.Context, q Query, each func(string, [
 	if q.Limit > 0 {
 		query = query.Limit(q.Limit)
 	}
+	return query
+}
+
+func (s *firestoreStore) Query(ctx context.Context, q Query, each func(string, []byte) error) error {
+	query := firestoreQuery(s.client, q)
 	docs := query.Documents(ctx)
 	defer docs.Stop()
 	for {

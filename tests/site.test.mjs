@@ -102,15 +102,16 @@ test(
     });
     const email = "applicant@fixture.test";
     const pricing = {
-      freeApplications: 20,
+      freeApplications: 30,
       monthlyCapCents: 2000,
       autofillCents: 5,
       tailoredCents: 15,
     };
     const account = {
       email,
-      freeLimit: 20,
-      freeRemaining: 20,
+      freeLimit: 30,
+      freeRemaining: 30,
+      freeResetsAt: Date.parse("2026-12-15T17:00:00Z") / 1000,
       monthCents: 0,
       creditCents: 0,
       paymentReady: false,
@@ -291,7 +292,8 @@ test(
     await shown(page.getByText("That code is incorrect."));
     await page.getByRole("textbox", { name: /6-digit code/ }).fill("123456");
     await page.getByRole("button", { name: "Open my account" }).click();
-    await shown(page.getByText("20 of 20"));
+    await shown(page.getByText("30 of 30"));
+    await shown(page.getByText(/Monthly allowance renews Dec 15, 2026/));
     await shown(
       page
         .getByRole("navigation", { name: "Main" })
@@ -325,7 +327,7 @@ test(
     assert.equal(new URL(page.url()).hash, "");
     await page.getByRole("link", { name: "Back to Log in" }).click();
     await page.getByRole("button", { name: "Continue with Google" }).click();
-    await shown(page.getByText("20 of 20"));
+    await shown(page.getByText("30 of 30"));
     assert.deepEqual(pageErrors, []);
   },
 );

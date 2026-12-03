@@ -52,10 +52,11 @@ type User struct {
 	CardBrand     string `json:"cardBrand,omitempty"`
 	CardLast4     string `json:"cardLast4,omitempty"`
 	// CreditCents is the prepaid balance. Credits are spent before the card.
-	CreditCents  int    `json:"creditCents"`
-	Applications int    `json:"applications"`
-	BonusFree    int    `json:"bonusFree"`
-	Promo        string `json:"promo"`
+	CreditCents  int                   `json:"creditCents"`
+	Applications int                   `json:"applications"`
+	BonusFree    int                   `json:"bonusFree"`
+	Promo        string                `json:"promo"`
+	Allowance    *applicationAllowance `json:"allowance,omitempty"`
 }
 
 type emailIndex struct {
@@ -251,8 +252,21 @@ func (a *authService) upsertUser(ctx context.Context, email string, google bool)
 		if _, err := tx.Get("tombstones", key, &previous); err != nil {
 			return err
 		}
-		user = User{ID: randomID(), Email: email, Google: google, Created: a.now().Unix(),
-			Applications: previous.Applications, BonusFree: previous.BonusFree, Promo: previous.Promo}
+		created := a.now().Unix()
+		allowance := &applicationAllowance{Start: created}
+		switch {
+		case previous.Allowance != nil:
+			created, allowance = previous.Created, previous.Allowance
+		case previous.Deleted > 0:
+			// Older tombstones have no signup date or application history.
+			// Use their deletion date and preserve usage until the next renewal.
+			created = previous.Deleted
+			allowance = &applicationAllowance{Start: created, Used: previous.Applications,
+				BonusRemaining: legacyBonusRemaining(previous.Applications, previous.BonusFree)}
+		}
+		user = User{ID: randomID(), Email: email, Google: google, Created: created,
+			Applications: previous.Applications, BonusFree: previous.BonusFree, Promo: previous.Promo,
+			Allowance: allowance}
 		if err := tx.Set("users", user.ID, user); err != nil {
 			return err
 		}

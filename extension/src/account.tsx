@@ -85,8 +85,10 @@ export function AccountView({
         return;
       }
       try {
+        const reset = cache.current?.summary.account.freeResetsAt;
         const summary =
-          cache.current?.version === version
+          cache.current?.version === version &&
+          (!reset || reset * 1000 > Date.now())
             ? cache.current.summary
             : await api.account();
         if (current) {
@@ -327,7 +329,7 @@ function AccountSummaryView({
 }) {
   const { perform, status } = useActivity();
   const { pricing } = account;
-  const freeUsed = Math.min(account.applications, account.freeLimit);
+  const freeUsed = account.freeLimit - account.freeRemaining;
   const methods: string[] = [];
   if (account.creditCents > 0)
     methods.push(`${money(account.creditCents)} in prepaid credits`);
@@ -384,6 +386,17 @@ function AccountSummaryView({
           max={account.freeLimit}
           kind="free"
         />
+        {!!account.freeResetsAt && (
+          <p className="fine">
+            Monthly allowance renews{" "}
+            {new Date(account.freeResetsAt * 1000).toLocaleString("en-US", {
+              dateStyle: "medium",
+              timeStyle: "short",
+              timeZone: "UTC",
+            })}{" "}
+            UTC.
+          </p>
+        )}
         <MeterRow
           label={`${money(account.monthCents)} of ${money(pricing.monthlyCapCents)} this month`}
           value={account.monthCents}

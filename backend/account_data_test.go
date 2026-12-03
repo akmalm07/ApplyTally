@@ -12,7 +12,12 @@ func TestAccountExportAndDeletion(t *testing.T) {
 	handler, f, cloud, stripe, issuer := hostedFixture(t)
 	ctx := context.Background()
 	user := f.user(t, "leaver@example.test")
-	f.setUser(t, user.ID, func(u *User) { u.PaymentReady = true; u.Applications = 18; u.StripeCustomer = "cus_1" })
+	f.setUser(t, user.ID, func(u *User) {
+		u.PaymentReady = true
+		u.Applications = 28
+		u.Allowance.Used = 28
+		u.StripeCustomer = "cus_1"
+	})
 	for i := 0; i < 4; i++ {
 		if _, err := f.billing.record(ctx, user.ID, job(i, tierAutofill)); err != nil {
 			t.Fatal(err)
@@ -60,8 +65,12 @@ func TestAccountExportAndDeletion(t *testing.T) {
 
 	// Recreating the account keeps the used allowance and the redeemed promo.
 	again := f.user(t, "leaver@example.test")
-	if again.ID == user.ID || again.Applications != 22 || again.Promo != "EARLY" || again.BonusFree != 5 {
+	if again.ID == user.ID || again.Applications != 32 || again.Promo != "EARLY" || again.BonusFree != 5 {
 		t.Fatalf("recreated account resets allowance: %+v", again)
+	}
+	account, _, err := f.billing.summary(ctx, again.ID)
+	if err != nil || again.Created != user.Created || account.FreeRemaining != 5 {
+		t.Fatalf("recreated account changed anniversary or restored used slots: %+v %v", account, err)
 	}
 	if _, err := f.billing.redeem(ctx, again.ID, "EARLY"); err != errPromoUsed {
 		t.Fatalf("promo redeemed twice: %v", err)

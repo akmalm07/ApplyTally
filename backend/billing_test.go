@@ -111,18 +111,18 @@ func TestPricingFreeTierCardDedupAndUpgrade(t *testing.T) {
 	f := newBillingFixture(t, PromoConfig{})
 	ctx := context.Background()
 	user := f.user(t, "applicant@example.test")
-	for i := 1; i <= 20; i++ {
+	for i := 1; i <= 30; i++ {
 		result, err := f.billing.record(ctx, user.ID, job(i, tierTailored))
 		if err != nil || !result.Free || result.ChargedCents != 0 {
 			t.Fatalf("application %d: %+v %v", i, result, err)
 		}
 	}
-	if _, err := f.billing.record(ctx, user.ID, job(21, tierAutofill)); !errors.Is(err, errPaymentRequired) {
-		t.Fatalf("21st application without a card: %v", err)
+	if _, err := f.billing.record(ctx, user.ID, job(31, tierAutofill)); !errors.Is(err, errPaymentRequired) {
+		t.Fatalf("31st application without a card: %v", err)
 	}
 	// A refused charge records nothing.
 	account, apps, _ := f.billing.summary(ctx, user.ID)
-	if account.Applications != 20 || account.FreeRemaining != 0 || len(apps) != 20 {
+	if account.Applications != 30 || account.FreeRemaining != 0 || len(apps) != 30 {
 		t.Fatalf("after refusal: %+v (%d apps)", account, len(apps))
 	}
 	// Re-applying to a free job, even upgraded, stays free and needs no card.
@@ -130,28 +130,28 @@ func TestPricingFreeTierCardDedupAndUpgrade(t *testing.T) {
 		t.Fatalf("duplicate free job: %+v %v", result, err)
 	}
 	f.setUser(t, user.ID, func(u *User) { u.PaymentReady = true })
-	result, err := f.billing.record(ctx, user.ID, job(21, tierAutofill))
+	result, err := f.billing.record(ctx, user.ID, job(31, tierAutofill))
 	if err != nil || result.ChargedCents != 5 || result.Free {
 		t.Fatalf("paid autofill: %+v %v", result, err)
 	}
 	// Same posting with a different tracking query and trailing slash.
-	same := job(21, tierAutofill)
-	same.URL = "https://www.jobs.example.test/role/21/?utm_campaign=y#apply"
+	same := job(31, tierAutofill)
+	same.URL = "https://www.jobs.example.test/role/31/?utm_campaign=y#apply"
 	if result, err := f.billing.record(ctx, user.ID, same); err != nil || !result.Duplicate || result.ChargedCents != 0 {
 		t.Fatalf("same job again: %+v %v", result, err)
 	}
 	// Tailoring the same application later charges only the difference.
-	if result, err := f.billing.record(ctx, user.ID, job(21, tierTailored)); err != nil || result.ChargedCents != 10 || result.Tier != tierTailored {
+	if result, err := f.billing.record(ctx, user.ID, job(31, tierTailored)); err != nil || result.ChargedCents != 10 || result.Tier != tierTailored {
 		t.Fatalf("upgrade: %+v %v", result, err)
 	}
 	// The same job found on another site (employer, title, location match).
-	elsewhere := job(21, tierTailored)
+	elsewhere := job(31, tierTailored)
 	elsewhere.URL = "https://boards.example.test/northstar/jobs/9911"
 	if result, err := f.billing.record(ctx, user.ID, elsewhere); err != nil || !result.Duplicate {
 		t.Fatalf("same job on another board: %+v %v", result, err)
 	}
 	account, apps, _ = f.billing.summary(ctx, user.ID)
-	if account.MonthCents != 15 || account.Applications != 21 || len(apps) != 21 || account.MonthCount != 21 {
+	if account.MonthCents != 15 || account.Applications != 31 || len(apps) != 31 || account.MonthCount != 31 {
 		t.Fatalf("summary: %+v (%d apps)", account, len(apps))
 	}
 }
@@ -160,7 +160,7 @@ func TestMonthlyCapAndPastDue(t *testing.T) {
 	f := newBillingFixture(t, PromoConfig{})
 	ctx := context.Background()
 	user := f.user(t, "capped@example.test")
-	f.setUser(t, user.ID, func(u *User) { u.PaymentReady = true; u.Applications = 20 })
+	f.setUser(t, user.ID, func(u *User) { u.PaymentReady = true; u.Applications = 30; u.Allowance.Used = 30 })
 	total := 0
 	for i := 0; i < 140; i++ {
 		result, err := f.billing.record(ctx, user.ID, job(1000+i, tierTailored))
@@ -178,7 +178,7 @@ func TestMonthlyCapAndPastDue(t *testing.T) {
 		t.Fatalf("month cents %d", account.MonthCents)
 	}
 	// A new month starts a new cap.
-	f.clock.t = f.clock.t.AddDate(0, 1, 0)
+	f.clock.t = time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	if result, err := f.billing.record(ctx, user.ID, job(5000, tierAutofill)); err != nil || result.ChargedCents != 5 {
 		t.Fatalf("next month: %+v %v", result, err)
 	}
@@ -216,7 +216,7 @@ func TestPromoFirstRedeemersOnly(t *testing.T) {
 		t.Fatalf("invalid code: %v", err)
 	}
 	account, err := f.billing.redeem(ctx, first.ID, " launch-week ")
-	if err != nil || account.FreeLimit != 50 || account.Promo != "LAUNCH-WEEK" {
+	if err != nil || account.FreeLimit != 60 || account.Promo != "LAUNCH-WEEK" {
 		t.Fatalf("first: %+v %v", account, err)
 	}
 	if _, err := f.billing.redeem(ctx, first.ID, "LAUNCH-WEEK"); !errors.Is(err, errPromoUsed) {
@@ -234,12 +234,12 @@ func TestPromoFirstRedeemersOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Bonus applications extend the free tier.
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 60; i++ {
 		if result, err := f.billing.record(ctx, first.ID, job(i, tierAutofill)); err != nil || !result.Free {
 			t.Fatalf("bonus %d: %+v %v", i, result, err)
 		}
 	}
-	if _, err := f.billing.record(ctx, first.ID, job(51, tierAutofill)); !errors.Is(err, errPaymentRequired) {
+	if _, err := f.billing.record(ctx, first.ID, job(60, tierAutofill)); !errors.Is(err, errPaymentRequired) {
 		t.Fatalf("after bonus: %v", err)
 	}
 }
@@ -604,7 +604,7 @@ func TestHostedAccountFlow(t *testing.T) {
 		Token   string
 		Account Account
 	}
-	if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &signed) != nil || signed.Token == "" || signed.Account.FreeRemaining != 20 {
+	if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &signed) != nil || signed.Token == "" || signed.Account.FreeRemaining != 30 {
 		t.Fatalf("verify: %d %s", res.Code, res.Body)
 	}
 	token := signed.Token
@@ -614,10 +614,10 @@ func TestHostedAccountFlow(t *testing.T) {
 			t.Fatalf("index %d: %d %s", i, res.Code, res.Body)
 		}
 	}
-	if res := hostedCall(handler, "POST", "/v1/promo", token, `{"code":"early"}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"freeLimit":25`) {
+	if res := hostedCall(handler, "POST", "/v1/promo", token, `{"code":"early"}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"freeLimit":35`) {
 		t.Fatalf("promo: %d %s", res.Code, res.Body)
 	}
-	for i := 0; i < 25; i++ {
+	for i := 0; i < 35; i++ {
 		body, _ := json.Marshal(job(i, tierAutofill))
 		if res := hostedCall(handler, "POST", "/v1/applications", token, string(body)); res.Code != 200 {
 			t.Fatalf("app %d: %d %s", i, res.Code, res.Body)
@@ -671,7 +671,12 @@ func TestMonthlyCloseInvoicesOnceWithSchedulerToken(t *testing.T) {
 	handler, f, _, stripe, issuer := hostedFixture(t)
 	ctx := context.Background()
 	user := f.user(t, "invoice@example.test")
-	f.setUser(t, user.ID, func(u *User) { u.PaymentReady = true; u.Applications = 20; u.StripeCustomer = "cus_1" })
+	f.setUser(t, user.ID, func(u *User) {
+		u.PaymentReady = true
+		u.Applications = 30
+		u.Allowance.Used = 30
+		u.StripeCustomer = "cus_1"
+	})
 	for i := 0; i < 3; i++ {
 		if _, err := f.billing.record(ctx, user.ID, job(i, tierTailored)); err != nil {
 			t.Fatal(err)

@@ -169,6 +169,7 @@ export interface Account {
   applications: number;
   freeLimit: number;
   freeRemaining: number;
+  freeResetsAt?: number;
   month: string;
   monthCents: number;
   monthCount: number;

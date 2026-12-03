@@ -149,7 +149,7 @@ export function SiteDocument({ page, bundle }: { page: Page; bundle: string }) {
         {home && (
           <meta
             name="description"
-            content="ApplyTally is a Chrome extension that checks a job posting against your own experience, tailors your résumé, and fills only the application fields you approve. First 20 applications free."
+            content="ApplyTally is a Chrome extension that checks a job posting against your own experience, tailors your résumé, and fills only the application fields you approve. Get 30 free applications each month."
           />
         )}
         <meta name="theme-color" content="#1c2a6b" />

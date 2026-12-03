@@ -286,7 +286,7 @@ export function Account() {
       </p>
       <div className="account-grid">
         <div className="ledger-col">
-          <h2>This month</h2>
+          <h2>Account balance</h2>
           <dl className="fee-lines ledger">
             <div>
               <dt>Free applications left</dt>
@@ -321,6 +321,17 @@ export function Account() {
               </dd>
             </div>
           </dl>
+          {!!account?.freeResetsAt && (
+            <p className="fine">
+              Monthly allowance renews{" "}
+              {new Date(account.freeResetsAt * 1000).toLocaleString("en-US", {
+                dateStyle: "medium",
+                timeStyle: "short",
+                timeZone: "UTC",
+              })}{" "}
+              UTC.
+            </p>
+          )}
           <p className="fine rule-note">
             Credits are spent first. With a card saved, anything past your
             credits goes on one bill at the end of the month. Either way,

@@ -121,6 +121,10 @@ func TestHostedDevServer(t *testing.T) {
 				}
 				if n, err := strconv.Atoi(r.URL.Query().Get("applications")); err == nil {
 					user.Applications = n
+					if _, _, err := cloud.billing.prepareAllowance(r.Context(), tx, &user, now()); err != nil {
+						return err
+					}
+					user.Allowance.Used = max(0, n)
 				}
 				var usage MonthUsage
 				usageID := user.ID + "_" + monthOf(now())

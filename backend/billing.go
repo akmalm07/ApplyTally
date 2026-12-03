@@ -23,7 +23,7 @@ type Pricing struct {
 	MonthlyCapCents  int `json:"monthlyCapCents"`
 }
 
-var defaultPricing = Pricing{FreeApplications: 20, AutofillCents: 5, TailoredCents: 15, MonthlyCapCents: 2000}
+var defaultPricing = Pricing{FreeApplications: 30, AutofillCents: 5, TailoredCents: 15, MonthlyCapCents: 2000}
 
 var errPaymentRequired = errors.New("Your free applications are used. Buy credits or add a card for monthly billing in your ApplyTally account to keep applying.")
 var errPastDue = errors.New("Your last monthly bill was not paid. Update your card or buy credits in your ApplyTally account to keep applying.")
@@ -99,6 +99,7 @@ type Account struct {
 	Applications  int    `json:"applications"`
 	FreeLimit     int    `json:"freeLimit"`
 	FreeRemaining int    `json:"freeRemaining"`
+	FreeResetsAt  int64  `json:"freeResetsAt"`
 	Month         string `json:"month"`
 	// MonthCents is everything charged this month, from credits and card.
 	MonthCents       int     `json:"monthCents"`
@@ -199,8 +200,6 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 	if err != nil {
 		return ChargeResult{}, err
 	}
-	now := b.now()
-	month := monthOf(now)
 	var result ChargeResult
 	err = b.store.Tx(ctx, func(tx Tx) error {
 		result = ChargeResult{}
@@ -211,6 +210,12 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 		}
 		if !found {
 			return errUnauthorized
+		}
+		now := b.now()
+		month := monthOf(now)
+		freeResetsAt, allowanceChanged, err := b.prepareAllowance(ctx, tx, &user, now)
+		if err != nil {
+			return err
 		}
 		var existing *Application
 		for _, key := range keys {
@@ -240,11 +245,14 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 			app = *existing
 			previous = b.pricing.cents(existing.Tier)
 			if b.pricing.cents(input.Tier) <= previous {
-				result = ChargeResult{ApplicationID: app.ID, Tier: app.Tier, Duplicate: true, Free: app.Free, Account: b.account(user, usage)}
+				result = ChargeResult{ApplicationID: app.ID, Tier: app.Tier, Duplicate: true, Free: app.Free, Account: b.account(user, usage, month, freeResetsAt)}
+				if allowanceChanged {
+					return tx.Set("users", userID, user)
+				}
 				return nil
 			}
 		} else {
-			app.Free = user.Applications < b.pricing.FreeApplications+user.BonusFree
+			app.Free = user.Allowance.use(b.pricing.FreeApplications)
 			user.Applications++
 		}
 		price := b.pricing.cents(input.Tier)
@@ -294,18 +302,21 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 		if err := tx.Set("users", userID, user); err != nil {
 			return err
 		}
-		result = ChargeResult{ApplicationID: app.ID, Tier: app.Tier, Free: app.Free, ChargedCents: charge, PaidWith: paidWith, Account: b.account(user, usage)}
+		result = ChargeResult{ApplicationID: app.ID, Tier: app.Tier, Free: app.Free, ChargedCents: charge, PaidWith: paidWith, Account: b.account(user, usage, month, freeResetsAt)}
 		return nil
 	})
 	return result, err
 }
 
-func (b *billingService) account(user User, usage MonthUsage) Account {
-	limit := b.pricing.FreeApplications + user.BonusFree
+func (b *billingService) account(user User, usage MonthUsage, month string, freeResetsAt int64) Account {
+	base := b.pricing.FreeApplications
+	allowance := user.Allowance
 	return Account{
 		Email: user.Email, Google: user.Google, Applications: user.Applications,
-		FreeLimit: limit, FreeRemaining: max(0, limit-user.Applications),
-		Month: monthOf(b.now()), MonthCents: usage.Cents + usage.CreditCents, MonthCreditCents: usage.CreditCents, MonthCount: usage.Count,
+		FreeLimit:     base + allowance.BonusUsed + allowance.BonusRemaining,
+		FreeRemaining: max(0, base-allowance.Used) + allowance.BonusRemaining,
+		FreeResetsAt:  freeResetsAt,
+		Month:         month, MonthCents: usage.Cents + usage.CreditCents, MonthCreditCents: usage.CreditCents, MonthCount: usage.Count,
 		PaymentReady: user.PaymentReady, PastDue: user.PastDue, CreditCents: user.CreditCents,
 		CardBrand: user.CardBrand, CardLast4: user.CardLast4, Promo: user.Promo, Pricing: b.pricing,
 	}
@@ -320,10 +331,19 @@ func (b *billingService) summary(ctx context.Context, userID string) (Account, [
 		if err != nil || !found {
 			return errors.Join(err, errUnauthorized)
 		}
-		if _, err := tx.Get("usage", userID+"_"+monthOf(b.now()), &usage); err != nil {
+		now := b.now()
+		month := monthOf(now)
+		if _, err := tx.Get("usage", userID+"_"+month, &usage); err != nil {
 			return err
 		}
-		account = b.account(user, usage)
+		freeResetsAt, changed, err := b.prepareAllowance(ctx, tx, &user, now)
+		if err != nil {
+			return err
+		}
+		account = b.account(user, usage, month, freeResetsAt)
+		if changed {
+			return tx.Set("users", userID, user)
+		}
 		return nil
 	})
 	if err != nil {
@@ -390,7 +410,9 @@ func (b *billingService) redeem(ctx context.Context, userID, code string) (Accou
 		if _, err := tx.Get("promos", counterID, &counter); err != nil {
 			return err
 		}
-		if _, err := tx.Get("usage", userID+"_"+monthOf(b.now()), &usage); err != nil {
+		now := b.now()
+		month := monthOf(now)
+		if _, err := tx.Get("usage", userID+"_"+month, &usage); err != nil {
 			return err
 		}
 		if user.Promo != "" {
@@ -399,16 +421,21 @@ func (b *billingService) redeem(ctx context.Context, userID, code string) (Accou
 		if counter.Redeemed >= config.Limit {
 			return errPromoExhausted
 		}
+		freeResetsAt, _, err := b.prepareAllowance(ctx, tx, &user, now)
+		if err != nil {
+			return err
+		}
 		counter.Redeemed++
 		user.Promo = expected
 		user.BonusFree += config.FreeApplications
+		user.Allowance.BonusRemaining += config.FreeApplications
 		if err := tx.Set("promos", counterID, counter); err != nil {
 			return err
 		}
 		if err := tx.Set("users", userID, user); err != nil {
 			return err
 		}
-		account = b.account(user, usage)
+		account = b.account(user, usage, month, freeResetsAt)
 		return nil
 	})
 	return account, err

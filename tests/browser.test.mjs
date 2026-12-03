@@ -742,12 +742,12 @@ test(
     );
 
     await panel.getByRole("button", { name: "Account", exact: true }).click();
-    await visible(panel.getByText("0 of 20 free applications used"));
+    await visible(panel.getByText("0 of 30 free applications used"));
     await visible(panel.getByText("$0.00 of $20.00 this month"));
     await panel.getByLabel("Promo code").fill("early");
     await panel.getByRole("button", { name: "Apply" }).click();
-    await visible(status("Code applied. You have 25 free applications left."));
-    await visible(panel.getByText("0 of 25 free applications used"));
+    await visible(status("Code applied. You have 35 free applications left."));
+    await visible(panel.getByText("0 of 35 free applications used"));
     await visible(panel.getByText("EARLY applied."));
     const screenshots = resolve("test-results");
     mkdirSync(screenshots, { recursive: true });

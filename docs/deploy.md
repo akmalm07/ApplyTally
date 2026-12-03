@@ -57,7 +57,7 @@ Add the store's `chrome-extension://<id>` origin to `extension_origins`.
 
 ## Pricing and the promo code
 
-Pricing defaults are in `backend/billing.go`: 20 free applications, then 5¢ per autofilled job or 15¢ when the résumé was tailored, capped at $20 per calendar month (UTC). You can override them with `APPLYTALLY_FREE_APPLICATIONS`, `APPLYTALLY_AUTOFILL_CENTS`, `APPLYTALLY_TAILORED_CENTS` and `APPLYTALLY_MONTHLY_CAP_CENTS`.
+Pricing defaults are in `backend/billing.go`: 30 free applications per account month from signup, then 5¢ per autofilled job or 15¢ when the résumé was tailored, capped at $20 per calendar month (UTC). You can override them with `APPLYTALLY_FREE_APPLICATIONS`, `APPLYTALLY_AUTOFILL_CENTS`, `APPLYTALLY_TAILORED_CENTS` and `APPLYTALLY_MONTHLY_CAP_CENTS`. Existing accounts backfill from their distinct applications in the active allowance period using the Firestore index on `userId`, `primary` and `created`.
 
 The promo code lives in the `applytally-promo` secret. `limit` is how many people may redeem it, the first X. The API rereads the secret every minute, so no deploy is needed:
 

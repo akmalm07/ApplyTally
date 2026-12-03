@@ -19,6 +19,7 @@ type Store interface {
 
 type Tx interface {
 	Get(collection, id string, target any) (bool, error)
+	Count(ctx context.Context, q Query) (int, error)
 	Set(collection, id string, value any) error
 	Delete(collection, id string) error
 }
@@ -26,6 +27,7 @@ type Tx interface {
 type Query struct {
 	Collection string
 	Equal      map[string]any
+	AtLeast    map[string]int64
 	OrderBy    string
 	Descending bool
 	Limit      int
@@ -85,6 +87,42 @@ func (t *memoryTx) Get(collection, id string, target any) (bool, error) {
 	return true, json.Unmarshal(doc, target)
 }
 
+func (t *memoryTx) Count(ctx context.Context, q Query) (int, error) {
+	if t.wrote {
+		return 0, errReadAfterWrite
+	}
+	count := 0
+	for _, doc := range t.store.data[q.Collection] {
+		if err := ctx.Err(); err != nil {
+			return 0, err
+		}
+		var fields map[string]any
+		if json.Unmarshal(doc, &fields) == nil && q.matches(fields) {
+			count++
+			if q.Limit > 0 && count >= q.Limit {
+				break
+			}
+		}
+	}
+	return count, nil
+}
+
+func (q Query) matches(fields map[string]any) bool {
+	for key, want := range q.Equal {
+		got, _ := json.Marshal(fields[key])
+		expected, _ := json.Marshal(want)
+		if string(got) != string(expected) {
+			return false
+		}
+	}
+	for key, minimum := range q.AtLeast {
+		if value, ok := fields[key].(float64); !ok || value < float64(minimum) {
+			return false
+		}
+	}
+	return true
+}
+
 func (t *memoryTx) Set(collection, id string, value any) error {
 	doc, err := json.Marshal(value)
 	if err != nil {
@@ -117,19 +155,7 @@ func (s *memoryStore) Query(ctx context.Context, q Query, each func(string, []by
 	var rows []row
 	for id, doc := range s.data[q.Collection] {
 		var fields map[string]any
-		if json.Unmarshal(doc, &fields) != nil {
-			continue
-		}
-		match := true
-		for key, want := range q.Equal {
-			got, _ := json.Marshal(fields[key])
-			expected, _ := json.Marshal(want)
-			if string(got) != string(expected) {
-				match = false
-				break
-			}
-		}
-		if match {
+		if json.Unmarshal(doc, &fields) == nil && q.matches(fields) {
 			rows = append(rows, row{id, doc, fields})
 		}
 	}

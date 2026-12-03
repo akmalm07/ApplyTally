@@ -107,6 +107,7 @@ resource "google_cloud_run_v2_service" "api" {
   }
 
   depends_on = [
+    google_firestore_index.applications_by_user_created,
     google_secret_manager_secret_iam_member.provider,
     google_secret_manager_secret_iam_member.session_key,
     google_secret_manager_secret_version.session_key,

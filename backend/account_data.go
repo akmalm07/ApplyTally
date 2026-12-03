@@ -12,10 +12,12 @@ import (
 // had used, so deleting and re-creating an account does not reset the free
 // allowance or allow a promo code twice. It holds no email address.
 type tombstone struct {
-	Applications int    `json:"applications"`
-	BonusFree    int    `json:"bonusFree"`
-	Promo        string `json:"promo"`
-	Deleted      int64  `json:"deleted"`
+	Applications int                   `json:"applications"`
+	BonusFree    int                   `json:"bonusFree"`
+	Promo        string                `json:"promo"`
+	Deleted      int64                 `json:"deleted"`
+	Created      int64                 `json:"created,omitempty"`
+	Allowance    *applicationAllowance `json:"allowance,omitempty"`
 }
 
 // AccountExport is everything the hosted service stores about an account.
@@ -93,6 +95,13 @@ func (c *cloudServices) deleteAccount(w http.ResponseWriter, r *http.Request) {
 // invoiced keep the Stripe customer so the monthly close can still bill them.
 func (c *cloudServices) removeAccount(ctx context.Context, user User) error {
 	store := c.auth.store
+	if user.Allowance == nil {
+		// Initialize pre-renewal accounts before deleting the history used to
+		// count their current allowance.
+		if _, _, err := c.billing.summary(ctx, user.ID); err != nil {
+			return err
+		}
+	}
 	for {
 		var ids []string
 		err := store.Query(ctx, Query{Collection: "applications", Equal: map[string]any{"userId": user.ID}, Limit: 200},
@@ -155,7 +164,7 @@ func (c *cloudServices) removeAccount(ctx context.Context, user User) error {
 		}
 		if err := tx.Set("tombstones", emailKey, tombstone{
 			Applications: max(current.Applications, previous.Applications), BonusFree: max(current.BonusFree, previous.BonusFree),
-			Promo: promo, Deleted: c.auth.now().Unix(),
+			Promo: promo, Deleted: c.auth.now().Unix(), Created: current.Created, Allowance: current.Allowance,
 		}); err != nil {
 			return err
 		}

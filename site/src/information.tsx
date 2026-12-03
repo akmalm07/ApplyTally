@@ -29,7 +29,8 @@ export function Install() {
           Open the Chrome Web Store
         </a>
         <p className="fine">
-          Your first 20 applications are free and need no card.
+          You get 30 free applications each month from your signup date, with no
+          card needed.
         </p>
       </article>
     </>
@@ -119,9 +120,9 @@ export function Privacy() {
           Two things remain after deletion. Monthly usage totals are kept,
           without your email, for invoicing and tax records; a month not yet
           invoiced is still billed to your card. A keyed fingerprint of your
-          email address records how many free applications you used and whether
-          you redeemed a promo code, so signing up again does not reset them. It
-          cannot be turned back into your address.
+          email address records your original allowance schedule, usage and
+          promo redemption, so signing up again does not reset your allowance.
+          It cannot be turned back into your address.
         </p>
         <p>
           To limit abuse, ApplyTally counts sign-in emails per network address

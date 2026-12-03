@@ -20,7 +20,7 @@ export function Home() {
           <h2 id="office-title">For office use only</h2>
           <dl className="fee-lines">
             <div>
-              <dt>Applications 1 to 20</dt>
+              <dt>First 30 applications each month</dt>
               <dd>Free</dd>
             </div>
             <div>
@@ -44,10 +44,10 @@ export function Home() {
             Add to Chrome <span>free to start</span>
           </a>
           <p className="office-note">
-            Nothing to pay until your 21st application. Then buy prepaid credits
-            or save a card for one monthly bill, on your{" "}
-            <a href="/account/">account page</a>. Have a promo code? Enter it
-            under Account in the extension. Each code is limited to its first
+            Your 30 free applications renew each month on your signup date. To
+            keep applying after those, buy prepaid credits or save a card on
+            your <a href="/account/">account page</a>. Have a promo code? Enter
+            it under Account in the extension. Each code is limited to its first
             redeemers.
           </p>
         </aside>
@@ -131,8 +131,8 @@ export function Home() {
             </thead>
             <tbody>
               <tr>
-                <th scope="row">First 20 applications</th>
-                <td>Your first 20 jobs, whatever you use on them</td>
+                <th scope="row">First 30 applications each month</th>
+                <td>Your allowance renews each month on your signup date</td>
                 <td className="num">Free</td>
               </tr>
               <tr>
@@ -252,8 +252,8 @@ export function Home() {
           </a>
         </div>
         <p className="fine">
-          Works in Chrome and other Chromium browsers. Twenty applications free,
-          no card needed.
+          Works in Chrome and other Chromium browsers. 30 free applications a
+          month, no card needed.
         </p>
       </section>
     </>

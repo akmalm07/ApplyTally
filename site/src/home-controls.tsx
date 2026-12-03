@@ -99,7 +99,7 @@ const fields = [
   ["tailored", "Of those, with a tailored résumé"],
   ["free", "Free applications you have left"],
 ] as const;
-const initial = { count: "60", tailored: "20", free: "0" };
+const initial = { count: "60", tailored: "20", free: "30" };
 
 export function FeeEstimator() {
   const [values, setValues] = useState(initial);

@@ -195,7 +195,7 @@ export function Auth({ register }: { register: boolean }) {
       <h1>{register ? "Open an account" : "Log in"}</h1>
       <p className="lede">
         {register
-          ? "Your account tracks the jobs you apply to and how you pay. The first 20 applications are free, with no card needed."
+          ? "Your account tracks the jobs you apply to and how you pay. You get 30 free applications each month from your signup date, with no card needed."
           : "Continue with Google, or get a 6-digit code by email. There is no password to remember."}
       </p>
       <div className="google" data-google="" hidden={!googleClient}>

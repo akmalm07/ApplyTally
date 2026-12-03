@@ -12,7 +12,7 @@ func TestCreditsArePrepaidAndSpentBeforeTheCard(t *testing.T) {
 	handler, f, cloud, stripe, _ := hostedFixture(t)
 	ctx := context.Background()
 	user := f.user(t, "credits@example.test")
-	f.setUser(t, user.ID, func(u *User) { u.Applications = 20 })
+	f.setUser(t, user.ID, func(u *User) { u.Applications = 30; u.Allowance.Used = 30 })
 	token := cloud.auth.issue(user)
 	other := cloud.auth.issue(f.user(t, "other@example.test"))
 	call := func(method, path, auth, body string) *httptest.ResponseRecorder {
@@ -91,7 +91,7 @@ func TestCreditAndCardChargesShareTheMonthlyCap(t *testing.T) {
 	f := newBillingFixture(t, PromoConfig{})
 	ctx := context.Background()
 	user := f.user(t, "cap@example.test")
-	f.setUser(t, user.ID, func(u *User) { u.Applications = 20; u.CreditCents = 1000; u.PaymentReady = true })
+	f.setUser(t, user.ID, func(u *User) { u.Applications = 30; u.Allowance.Used = 30; u.CreditCents = 1000; u.PaymentReady = true })
 	f.setUsage(t, user.ID, func(u *MonthUsage) { u.Cents = 1000; u.CreditCents = 995 })
 	result, err := f.billing.record(ctx, user.ID, job(1, tierTailored))
 	if err != nil || result.ChargedCents != 5 || result.Account.MonthCents != 2000 || result.Account.CreditCents != 995 {
@@ -107,7 +107,7 @@ func TestSavedCardForMonthlyBilling(t *testing.T) {
 	handler, f, cloud, stripe, _ := hostedFixture(t)
 	ctx := context.Background()
 	user := f.user(t, "card@example.test")
-	f.setUser(t, user.ID, func(u *User) { u.Applications = 20; u.PastDue = true })
+	f.setUser(t, user.ID, func(u *User) { u.Applications = 30; u.Allowance.Used = 30; u.PastDue = true })
 	token := cloud.auth.issue(user)
 	if res := hostedCall(handler, "POST", "/v1/billing/card/remove", token, `{}`); res.Code != 409 {
 		t.Fatalf("remove without a card: %d", res.Code)
