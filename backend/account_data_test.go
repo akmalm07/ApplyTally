@@ -75,7 +75,7 @@ func TestAccountExportAndDeletion(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+bearer)
 	closed := httptest.NewRecorder()
 	handler.ServeHTTP(closed, req)
-	if closed.Code != 200 || !strings.Contains(closed.Body.String(), `"invoiced":1`) || !strings.Contains(strings.Join(stripe.requests, "\n"), "amount=10") {
+	if closed.Code != 200 || !strings.Contains(closed.Body.String(), `"invoiced":1`) || !strings.Contains(strings.Join(stripe.requests, "\n"), "price_data%5Bunit_amount%5D=10") {
 		t.Fatalf("close after deletion: %d %s %v", closed.Code, closed.Body, stripe.requests)
 	}
 }

@@ -505,6 +505,18 @@ func (s *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			copied[key] = value
 		}
 		_ = json.NewEncoder(w).Encode(copied)
+	case r.Method == "GET" && r.URL.Path == "/v1/prices":
+		prices := []string{}
+		for _, key := range r.URL.Query()["lookup_keys[]"] {
+			amount := 1
+			product := "prod_usage"
+			if cents, ok := strings.CutPrefix(key, "applytally_credits_"); ok {
+				amount, _ = strconv.Atoi(cents)
+				product = "prod_credits"
+			}
+			prices = append(prices, fmt.Sprintf(`{"id":"price_%s","lookup_key":%q,"product":%q,"unit_amount":%d}`, key, key, product, amount))
+		}
+		_, _ = io.WriteString(w, `{"data":[`+strings.Join(prices, ",")+`]}`)
 	case r.Method == "GET" && r.URL.Path == "/v1/invoices":
 		_, _ = io.WriteString(w, `{"data":[{"id":"in_open"}]}`)
 	case strings.HasSuffix(r.URL.Path, "/pay"):
@@ -682,7 +694,7 @@ func TestMonthlyCloseInvoicesOnceWithSchedulerToken(t *testing.T) {
 		t.Fatalf("second close: %d %s", res.Code, res.Body)
 	}
 	joined := strings.Join(stripe.requests, "\n")
-	if !strings.Contains(joined, "amount=45") || strings.Count(joined, "/v1/invoices ") != 1 {
+	if !strings.Contains(joined, "price_data%5Bunit_amount%5D=45") || !strings.Contains(joined, "price_data%5Bproduct%5D=prod_usage") || strings.Count(joined, "/v1/invoices ") != 1 {
 		t.Fatalf("stripe requests: %s", joined)
 	}
 }

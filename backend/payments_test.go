@@ -26,7 +26,7 @@ func TestCreditsArePrepaidAndSpentBeforeTheCard(t *testing.T) {
 	if res.Code != 200 || json.Unmarshal(res.Body.Bytes(), &started) != nil || !strings.HasPrefix(started.Intent, "pi_") || started.ClientSecret == "" {
 		t.Fatalf("credit intent: %d %s", res.Code, res.Body)
 	}
-	if !strings.Contains(strings.Join(stripe.requests, "\n"), "metadata%5Bapplytally_credits%5D=500") {
+	if joined := strings.Join(stripe.requests, "\n"); !strings.Contains(joined, "metadata%5Bapplytally_credits%5D=500") || !strings.Contains(joined, "metadata%5Bapplytally_price%5D=price_applytally_credits_500") {
 		t.Fatalf("intent metadata: %v", stripe.requests)
 	}
 	confirm := `{"intent":"` + started.Intent + `"}`

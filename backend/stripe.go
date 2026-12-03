@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,58 @@ type stripeClient struct {
 	key           string
 	webhookSecret string
 	now           func() time.Time
+	// catalog caches the price lookups; nil looks them up on every call.
+	catalog *catalogCache
+}
+
+// The Stripe catalog created by scripts/stripe-setup.mjs, found by lookup key.
+const usageLookupKey = "applytally_usage_cent"
+
+func creditLookupKey(cents int) string { return "applytally_credits_" + strconv.Itoa(cents) }
+
+type stripePrice struct {
+	ID         string `json:"id"`
+	LookupKey  string `json:"lookup_key"`
+	Product    string `json:"product"`
+	UnitAmount int    `json:"unit_amount"`
+}
+
+type catalogCache struct {
+	mu      sync.Mutex
+	prices  map[string]stripePrice
+	fetched time.Time
+}
+
+// prices returns ApplyTally's catalog by lookup key. Without the catalog,
+// payments still work; they are only not linked to products.
+func (s stripeClient) prices(ctx context.Context) map[string]stripePrice {
+	if s.catalog != nil {
+		s.catalog.mu.Lock()
+		defer s.catalog.mu.Unlock()
+		if s.catalog.prices != nil && s.now().Sub(s.catalog.fetched) < 10*time.Minute {
+			return s.catalog.prices
+		}
+	}
+	query := url.Values{"active": {"true"}}
+	for _, cents := range creditPacks {
+		query.Add("lookup_keys[]", creditLookupKey(cents))
+	}
+	query.Add("lookup_keys[]", usageLookupKey)
+	var list struct {
+		Data []stripePrice `json:"data"`
+	}
+	prices := map[string]stripePrice{}
+	if err := s.call(ctx, http.MethodGet, "/v1/prices?"+query.Encode(), nil, "", &list); err != nil {
+		log.Printf("stripe catalog: %v", err)
+		return prices
+	}
+	for _, price := range list.Data {
+		prices[price.LookupKey] = price
+	}
+	if s.catalog != nil {
+		s.catalog.prices, s.catalog.fetched = prices, s.now()
+	}
+	return prices
 }
 
 var errBilling = errors.New("Billing is unavailable right now. Try again shortly.")
@@ -105,13 +158,20 @@ func (i stripeIntent) card() stripeCard {
 // createCreditIntent starts a one-off payment for a credit pack.
 func (s stripeClient) createCreditIntent(ctx context.Context, customer, userID string, cents int) (stripeIntent, error) {
 	var intent stripeIntent
-	err := s.call(ctx, http.MethodPost, "/v1/payment_intents", url.Values{
+	params := url.Values{
 		"amount": {strconv.Itoa(cents)}, "currency": {"usd"}, "customer": {customer},
 		"automatic_payment_methods[enabled]": {"true"},
 		"description":                        {fmt.Sprintf("ApplyTally credits, $%.2f", float64(cents)/100)},
 		"metadata[applytally_user]":          {userID},
 		"metadata[applytally_credits]":       {strconv.Itoa(cents)},
-	}, "", &intent)
+	}
+	// A one-off payment cannot carry a line item, so the credit pack's price
+	// and product are recorded on it for reporting.
+	if price, ok := s.prices(ctx)[creditLookupKey(cents)]; ok && price.UnitAmount == cents {
+		params.Set("metadata[applytally_price]", price.ID)
+		params.Set("metadata[applytally_product]", price.Product)
+	}
+	err := s.call(ctx, http.MethodPost, "/v1/payment_intents", params, "", &intent)
 	return intent, err
 }
 
@@ -175,11 +235,21 @@ func (s stripeClient) payOpenInvoices(ctx context.Context, customer string) bool
 // of the monthly job safe.
 func (s stripeClient) invoiceMonth(ctx context.Context, customer string, usage MonthUsage) (string, error) {
 	id := usage.UserID + "-" + usage.Month
-	if err := s.call(ctx, http.MethodPost, "/v1/invoiceitems", url.Values{
+	item := url.Values{
 		"customer": {customer}, "amount": {strconv.Itoa(usage.Cents)}, "currency": {"usd"},
 		"description":                {fmt.Sprintf("ApplyTally applications, %s (%d applications)", usage.Month, usage.Count)},
 		"metadata[applytally_usage]": {id},
-	}, "item-"+id, nil); err != nil {
+	}
+	// Bill the month as a line of the "ApplyTally monthly usage" product.
+	if price, ok := s.prices(ctx)[usageLookupKey]; ok && price.Product != "" {
+		item.Del("amount")
+		item.Del("currency")
+		item.Set("price_data[product]", price.Product)
+		item.Set("price_data[currency]", "usd")
+		item.Set("price_data[unit_amount]", strconv.Itoa(usage.Cents))
+		item.Set("quantity", "1")
+	}
+	if err := s.call(ctx, http.MethodPost, "/v1/invoiceitems", item, "item-"+id, nil); err != nil {
 		return "", err
 	}
 	var invoice struct{ ID string }

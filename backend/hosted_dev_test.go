@@ -44,7 +44,7 @@ func TestHostedDevServer(t *testing.T) {
 		if !strings.HasPrefix(publishable, "pk_test_") {
 			t.Fatal("set STRIPE_PUBLISHABLE_KEY to the matching pk_test_ key")
 		}
-		stripeAPI = stripeClient{client: client, base: "https://api.stripe.com", key: key, webhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"), now: now}
+		stripeAPI = stripeClient{client: client, base: "https://api.stripe.com", key: key, webhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"), now: now, catalog: &catalogCache{}}
 		t.Log("using Stripe test mode")
 	}
 	cloud := &cloudServices{

@@ -32,7 +32,7 @@ The hosted stack is serverless and scales to zero:
 
 5. **Telnyx:** verify your sending domain for the `telnyx_from` address. Trial accounts can only email the account owner.
 6. **Google sign-in:** create an OAuth *Web application* client. Add the redirect URI `https://<extension-id>.chromiumapp.org/`, then set `google_client_id`.
-7. **Stripe:** set `stripe_publishable_key`. Add a webhook endpoint at the `stripe_webhook_url` output for `payment_intent.succeeded`, `setup_intent.succeeded`, `invoice.paid` and `invoice.payment_failed`. Payment happens on the website's own account page with Stripe's embedded Payment Element; Stripe Checkout and the Customer Portal are not used. Turn on the payment methods you want under **Settings › Payment methods**.
+7. **Stripe:** create the catalog once per account with `npm run stripe:setup` (it reads `STRIPE_SECRET_KEY`; pass `-- --live` for a live key). It creates the *ApplyTally credits* product with $5, $10 and $20 prices and the *ApplyTally monthly usage* product, found later by lookup key, and is safe to rerun. Set `stripe_publishable_key`. Add a webhook endpoint at the `stripe_webhook_url` output for `payment_intent.succeeded`, `setup_intent.succeeded`, `invoice.paid` and `invoice.payment_failed`. Payment happens on the website's own account page with Stripe's embedded Payment Element; Stripe Checkout and the Customer Portal are not used. Turn on the payment methods you want under **Settings › Payment methods**.
 
 ## Every release
 

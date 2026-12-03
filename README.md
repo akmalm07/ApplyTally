@@ -34,7 +34,7 @@ docker run --rm -p 127.0.0.1:3210:3210 -v "${PWD}:/src" -w /src -e APPLYTALLY_DE
 
 Read the emailed code from `http://127.0.0.1:3210/test/code?email=<address>`. `http://127.0.0.1:3210/test/user?email=<address>&card=1` stands in for adding a card; `applications=20`, `pastDue=1` and `monthCents=1995` set up the other billing states. The promo code is `EARLY`.
 
-Preview the website at the same time with `npx http-server site -p 4173 --cors`. Register or log in at `http://127.0.0.1:4173/register/`, then buy credits or save a card at `/account/` with [Stripe test cards](https://docs.stripe.com/testing) such as `4242 4242 4242 4242`.
+Run `npm run stripe:setup` once to create the ApplyTally products and prices in your Stripe sandbox. Preview the website at the same time with `npx http-server site -p 4173 --cors`. Register or log in at `http://127.0.0.1:4173/register/`, then buy credits or save a card at `/account/` with [Stripe test cards](https://docs.stripe.com/testing) such as `4242 4242 4242 4242`.
 
 ## Data handling
 

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check extension tests scripts",
     "test:browser": "node --test tests/browser.test.mjs",
-    "package": "node scripts/package.mjs"
+    "package": "node scripts/package.mjs",
+    "stripe:setup": "node scripts/stripe-setup.mjs"
   },
   "type": "module",
   "private": true,
