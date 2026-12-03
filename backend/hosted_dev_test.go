@@ -31,21 +31,23 @@ func TestHostedDevServer(t *testing.T) {
 	now := time.Now
 	client := &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	promo := PromoConfig{Code: envOr("APPLYTALLY_DEV_PROMO", "EARLY"), Limit: envInt("APPLYTALLY_DEV_PROMO_LIMIT", 2), FreeApplications: 5}
-	// With sandbox keys in .env the website's embedded payments run against
-	// Stripe's test mode; otherwise a synthetic Stripe stands in. Live keys
-	// are refused here.
+	// With Stripe keys in .env the website's embedded payments run against
+	// that Stripe account, test or live; otherwise a synthetic Stripe stands
+	// in. With live keys, payments made here charge real cards.
 	stripeAPI := stripeClient{client: stripe.Client(), base: stripe.URL, key: "sk_test_synthetic", webhookSecret: "whsec_synthetic", now: now}
 	publishable := ""
 	if key := os.Getenv("STRIPE_SECRET_KEY"); key != "" {
-		if !strings.HasPrefix(key, "sk_test_") && !strings.HasPrefix(key, "rk_test_") {
-			t.Fatal("the development server accepts only Stripe test-mode keys")
-		}
 		publishable = os.Getenv("STRIPE_PUBLISHABLE_KEY")
-		if !strings.HasPrefix(publishable, "pk_test_") {
-			t.Fatal("set STRIPE_PUBLISHABLE_KEY to the matching pk_test_ key")
+		live := !strings.Contains(key, "_test_")
+		if publishable == "" || strings.Contains(publishable, "_test_") == live {
+			t.Fatal("set STRIPE_PUBLISHABLE_KEY to the publishable key from the same Stripe mode as STRIPE_SECRET_KEY")
 		}
 		stripeAPI = stripeClient{client: client, base: "https://api.stripe.com", key: key, webhookSecret: os.Getenv("STRIPE_WEBHOOK_SECRET"), now: now, catalog: &catalogCache{}}
-		t.Log("using Stripe test mode")
+		if live {
+			t.Log("using Stripe LIVE mode: payments charge real cards")
+		} else {
+			t.Log("using Stripe test mode")
+		}
 	}
 	// TELNYX_API_KEY and TELNYX_FROM in .env send real sign-in emails; codes
 	// are still captured for /test/code.
