@@ -1,0 +1,5 @@
+# Keep LF in working copies too, matching gofmt and Prettier.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+*.ps1 text eol=crlf

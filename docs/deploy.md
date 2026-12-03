@@ -9,7 +9,7 @@ The hosted stack is serverless and scales to zero:
 | Provider keys, session key, promo code | Secret Manager |
 | Monthly invoicing | Cloud Scheduler → `POST /internal/billing/close` with a Google-signed OIDC token |
 | Website (`site/`) | Firebase Hosting |
-| Payments | Stripe (Checkout in setup mode, Billing Portal, invoices) |
+| Payments | Stripe Payment Element embedded on the website (cards, Google Pay, Apple Pay), PaymentIntents for credits, SetupIntents and monthly invoices |
 | Sign-in codes | Telnyx Email API |
 | Uptime and budget alerts | Cloud Monitoring, Cloud Billing budget |
 
@@ -31,8 +31,12 @@ The hosted stack is serverless and scales to zero:
    ```
 
 5. **Telnyx:** verify your sending domain for the `telnyx_from` address. Trial accounts can only email the account owner.
-6. **Google sign-in:** create an OAuth *Web application* client. Add the redirect URI `https://<extension-id>.chromiumapp.org/`, then set `google_client_id`.
-7. **Stripe:** create the catalog once per account with `npm run stripe:setup` (it reads `STRIPE_SECRET_KEY`; pass `-- --live` for a live key). It creates the *ApplyTally credits* product with $5, $10 and $20 prices and the *ApplyTally monthly usage* product, found later by lookup key, and is safe to rerun. Set `stripe_publishable_key`. Add a webhook endpoint at the `stripe_webhook_url` output for `payment_intent.succeeded`, `setup_intent.succeeded`, `invoice.paid` and `invoice.payment_failed`. Payment happens on the website's own account page with Stripe's embedded Payment Element; Stripe Checkout and the Customer Portal are not used. Turn on the payment methods you want under **Settings › Payment methods**.
+6. **Google sign-in:** create an OAuth *Web application* client (Google Cloud console › APIs & Services › Credentials) with the scopes `openid` and `email`, then set `google_client_id`. Authorized redirect URIs:
+   - `https://applytally.app/auth/google/` (website)
+   - `https://<chrome-web-store-id>.chromiumapp.org/` (extension, after the first store upload)
+
+   Authorized JavaScript origin: `https://applytally.app`. The website and the extension both use the redirect flow with a nonce; no Google script is loaded on the site.
+7. **Stripe:** create the catalog once per account with `npm run stripe:setup`. Besides the products, it registers `applytally.app` as a payment method domain (Google Pay and Apple Pay need it) and creates the *ApplyTally cards* payment method configuration, which limits the payment form to card, Google Pay and Apple Pay; add methods there later. It reads `STRIPE_SECRET_KEY` (pass `-- --live` for a live key), creates the *ApplyTally credits* product with $5, $10 and $20 prices and the *ApplyTally monthly usage* product, found later by lookup key, and is safe to rerun. Set `stripe_publishable_key`. Add a webhook endpoint at the `stripe_webhook_url` output for `payment_intent.succeeded`, `setup_intent.succeeded`, `invoice.paid` and `invoice.payment_failed`. Payment happens on the website's own account page with Stripe's embedded Payment Element; Stripe Checkout and the Customer Portal are not used. To offer more payment methods later, add them to `allowedMethods` in `scripts/stripe-setup.mjs` and rerun it.
 
 ## Every release
 

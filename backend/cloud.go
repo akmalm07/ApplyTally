@@ -150,6 +150,9 @@ func (s *server) configHandler(w http.ResponseWriter, r *http.Request) {
 		config["pricing"] = s.cloud.billing.pricing
 		config["siteUrl"] = s.cloud.siteURL
 		config["stripePublishableKey"] = s.cloud.stripePublishableKey
+		if s.cloud.stripePublishableKey != "" {
+			config["stripePaymentMethodConfiguration"] = s.cloud.stripe.paymentMethods(r.Context())
+		}
 		config["creditPacks"] = creditPacks
 	}
 	writeJSON(w, http.StatusOK, config)

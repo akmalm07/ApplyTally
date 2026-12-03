@@ -5,6 +5,10 @@
 //                              (lookup keys applytally_credits_500/1000/2000)
 //   ApplyTally monthly usage   1¢ unit price, for monthly invoice lines
 //                              (lookup key applytally_usage_cent)
+//   Payment method domain      applytally.app (or --domain=...), which Google
+//                              Pay and Apple Pay need before they appear
+//   "ApplyTally cards"         payment method configuration: card, Google Pay
+//                              and Apple Pay on, every other method off
 //
 // Usage: node scripts/stripe-setup.mjs          (reads STRIPE_SECRET_KEY from the
 //        environment or .env; test-mode keys only unless --live is passed)
@@ -116,7 +120,55 @@ const results = [
   )),
   await price(usage.id, "applytally_usage_cent", 1, "Usage, per cent"),
 ];
+const domainName =
+  process.argv.find((arg) => arg.startsWith("--domain="))?.slice(9) ??
+  "applytally.app";
+const domains = await stripe(
+  "GET",
+  `/v1/payment_method_domains?domain_name=${encodeURIComponent(domainName)}`,
+);
+const domain =
+  domains.data[0] ??
+  (await stripe("POST", "/v1/payment_method_domains", {
+    domain_name: domainName,
+  }));
+// Which methods the payment form offers. Add a method here to offer it.
+const allowedMethods = ["card", "google_pay", "apple_pay"];
+const configurations = await stripe(
+  "GET",
+  "/v1/payment_method_configurations?limit=100",
+);
+let methods =
+  configurations.data.find(
+    (item) => item.name === "ApplyTally cards" && item.active,
+  ) ??
+  (await stripe("POST", "/v1/payment_method_configurations", {
+    name: "ApplyTally cards",
+  }));
+const changes = {};
+for (const [name, value] of Object.entries(methods)) {
+  if (!value?.display_preference) continue;
+  const wanted = allowedMethods.includes(name) ? "on" : "off";
+  if (value.display_preference.preference !== wanted)
+    changes[`${name}[display_preference][preference]`] = wanted;
+}
+if (Object.keys(changes).length)
+  methods = await stripe(
+    "POST",
+    `/v1/payment_method_configurations/${methods.id}`,
+    changes,
+  );
+const offered = Object.entries(methods)
+  .filter(([, value]) => value?.display_preference?.value === "on")
+  .map(([name]) => name);
+
 console.log(`Stripe ${live ? "LIVE" : "test"} mode`);
+console.log(
+  `  Payment methods "${methods.name}" ${methods.id}: ${offered.join(", ")}`,
+);
+console.log(
+  `  Payment method domain ${domain.domain_name}: Google Pay ${domain.google_pay?.status ?? "unknown"}, Apple Pay ${domain.apple_pay?.status ?? "unknown"}`,
+);
 console.log(`  ${credits.name}: ${credits.id}`);
 console.log(`  ${usage.name}: ${usage.id}`);
 for (const { price: item, created } of results)

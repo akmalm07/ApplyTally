@@ -48,7 +48,10 @@ func TestHostedDevServer(t *testing.T) {
 		t.Log("using Stripe test mode")
 	}
 	cloud := &cloudServices{
-		auth:                 &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mail, now: now},
+		// GOOGLE_CLIENT_ID from .env enables real Google sign-in locally.
+		auth: &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mail, now: now,
+			google:         &googleVerifier{client: client, certsURL: "https://www.googleapis.com/oauth2/v3/certs", now: now},
+			googleClientID: os.Getenv("GOOGLE_CLIENT_ID")},
 		billing:              &billingService{store: store, pricing: defaultPricing, promo: staticPromo{promo}, now: now},
 		stripe:               stripeAPI,
 		stripePublishableKey: publishable,
@@ -57,7 +60,7 @@ func TestHostedDevServer(t *testing.T) {
 		siteURL:              "http://127.0.0.1:4173",
 		dailyRequestLimit:    300,
 	}
-	app := newHostedServer(newRemoteModels(client), gitHubImporter{base: "https://api.github.com", client: client}, []string{extensionOrigin}, cloud)
+	app := newHostedServer(newRemoteModels(client), gitHubImporter{base: "https://api.github.com", client: client}, []string{extensionOrigin, "http://localhost:4173"}, cloud)
 	userFor := func(email string) (User, bool) {
 		var user User
 		found := false

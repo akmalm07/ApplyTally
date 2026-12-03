@@ -1259,3 +1259,46 @@ button.stamp:disabled {
     gap: 12px;
   }
 }
+
+/* Google sign-in, styled to Google's button guidelines. */
+.google {
+  margin-top: 28px;
+  max-width: 560px;
+  display: grid;
+  gap: 18px;
+}
+.google-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid #747775;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 1rem var(--body);
+  cursor: pointer;
+  transition: background-color 160ms ease;
+}
+.google-button:hover {
+  background: #f2f2f2;
+}
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font: 500 0.9rem var(--printed);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--navy-soft);
+}
+.divider::before,
+.divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--rule);
+}
+.google + .form-boxes {
+  margin-top: 0;
+}

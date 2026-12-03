@@ -44,6 +44,50 @@ type catalogCache struct {
 	mu      sync.Mutex
 	prices  map[string]stripePrice
 	fetched time.Time
+	// methods is the "ApplyTally cards" payment method configuration ID.
+	methods        string
+	methodsFetched time.Time
+}
+
+// methodConfigName limits the payment form to card, Google Pay and Apple Pay
+// (scripts/stripe-setup.mjs creates it). Newer Stripe API versions choose
+// payment methods by configuration rather than per payment.
+const methodConfigName = "ApplyTally cards"
+
+// paymentMethods returns the configuration's ID, or "" to use the account's
+// default methods.
+func (s stripeClient) paymentMethods(ctx context.Context) string {
+	if s.key == "" {
+		return ""
+	}
+	if s.catalog != nil {
+		s.catalog.mu.Lock()
+		defer s.catalog.mu.Unlock()
+		if !s.catalog.methodsFetched.IsZero() && s.now().Sub(s.catalog.methodsFetched) < 10*time.Minute {
+			return s.catalog.methods
+		}
+	}
+	var list struct {
+		Data []struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Active bool   `json:"active"`
+		} `json:"data"`
+	}
+	id := ""
+	if err := s.call(ctx, http.MethodGet, "/v1/payment_method_configurations?limit=100", nil, "", &list); err != nil {
+		log.Printf("stripe payment methods: %v", err)
+		return ""
+	}
+	for _, config := range list.Data {
+		if config.Name == methodConfigName && config.Active {
+			id = config.ID
+		}
+	}
+	if s.catalog != nil {
+		s.catalog.methods, s.catalog.methodsFetched = id, s.now()
+	}
+	return id
 }
 
 // prices returns ApplyTally's catalog by lookup key. Without the catalog,
@@ -104,7 +148,14 @@ func (s stripeClient) call(ctx context.Context, method, path string, form url.Va
 	defer res.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil || res.StatusCode >= 300 {
-		log.Printf("stripe %s %s: HTTP %d", method, path, res.StatusCode)
+		// Stripe's error message names the problem and never holds card data.
+		var failure struct {
+			Error struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		_ = json.Unmarshal(data, &failure)
+		log.Printf("stripe %s %s: HTTP %d %s", method, strings.SplitN(path, "?", 2)[0], res.StatusCode, clip(failure.Error.Message, 300))
 		return errBilling
 	}
 	if out == nil {
@@ -167,6 +218,9 @@ func (s stripeClient) createCreditIntent(ctx context.Context, customer, userID s
 	}
 	// A one-off payment cannot carry a line item, so the credit pack's price
 	// and product are recorded on it for reporting.
+	if methods := s.paymentMethods(ctx); methods != "" {
+		params.Set("payment_method_configuration", methods)
+	}
 	if price, ok := s.prices(ctx)[creditLookupKey(cents)]; ok && price.UnitAmount == cents {
 		params.Set("metadata[applytally_price]", price.ID)
 		params.Set("metadata[applytally_product]", price.Product)
@@ -178,11 +232,15 @@ func (s stripeClient) createCreditIntent(ctx context.Context, customer, userID s
 // createCardIntent saves a card for monthly, off-session invoices.
 func (s stripeClient) createCardIntent(ctx context.Context, customer, userID string) (stripeIntent, error) {
 	var intent stripeIntent
-	err := s.call(ctx, http.MethodPost, "/v1/setup_intents", url.Values{
+	params := url.Values{
 		"customer": {customer}, "usage": {"off_session"},
 		"automatic_payment_methods[enabled]": {"true"},
 		"metadata[applytally_user]":          {userID},
-	}, "", &intent)
+	}
+	if methods := s.paymentMethods(ctx); methods != "" {
+		params.Set("payment_method_configuration", methods)
+	}
+	err := s.call(ctx, http.MethodPost, "/v1/setup_intents", params, "", &intent)
 	return intent, err
 }
 

@@ -1,5 +1,6 @@
 // Register and log in with a one-time code sent by email. Both pages use the
 // same flow; registering also asks the visitor to accept the data notice.
+import { setUpGoogle } from "/google.js";
 import { api, saveSession, session } from "/session.js";
 
 const page = document.querySelector("[data-auth]");
@@ -16,6 +17,15 @@ function next() {
 }
 
 if (session()) location.replace(next());
+
+// On the register page, Google sign-up also needs the data notice accepted.
+const consent = emailForm.elements.consent;
+void setUpGoogle(page.querySelector("[data-google]"), next, () => {
+  if (!consent || consent.checked) return true;
+  say("Tick the data notice box first, then sign up with Google.", true);
+  consent.focus();
+  return false;
+});
 
 function say(message, error = false) {
   status.textContent = message;

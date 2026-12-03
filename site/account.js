@@ -179,12 +179,23 @@ function loadStripe() {
 // submit, so changing the pack or the method never leaves stray payments.
 function mount() {
   elements?.getElement("payment")?.destroy();
+  // The server's "ApplyTally cards" configuration offers card, Google Pay
+  // and Apple Pay; scripts/stripe-setup.mjs is where methods are added.
+  const shared = {
+    currency: "usd",
+    appearance,
+    fonts,
+    ...(config.stripePaymentMethodConfiguration && {
+      paymentMethodConfiguration: config.stripePaymentMethodConfiguration,
+    }),
+  };
   elements = stripe.elements(
-    mode === "credits"
-      ? { mode: "payment", amount: pack, currency: "usd", appearance, fonts }
-      : { mode: "setup", currency: "usd", appearance, fonts },
+    mode === "credits" ? { mode: "payment", amount: pack, ...shared } : { mode: "setup", ...shared },
   );
-  const element = elements.create("payment", { layout: "tabs" });
+  const element = elements.create("payment", {
+    layout: "tabs",
+    wallets: { googlePay: "auto", applePay: "auto", link: "never" },
+  });
   element.on("change", () => (payError.textContent = ""));
   element.mount(form.querySelector("[data-payment-element]"));
   updateButton();
@@ -198,6 +209,7 @@ async function confirmWithServer(intent) {
   }
   const before = account.creditCents ?? 0;
   render(result);
+  status.scrollIntoView({ behavior: "smooth", block: "center" });
   say(
     intent.startsWith("pi_")
       ? `Added ${money(result.account.creditCents - before)} in credits.`
