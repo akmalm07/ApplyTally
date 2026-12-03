@@ -1076,17 +1076,23 @@ h1 {
     transform: rotate(360deg);
   }
 }
-/* A field with a problem flashes red twice, then keeps a red edge and the
-   message until the visitor edits it. */
+/* A field with a problem keeps a steady red border and the message until the
+   visitor edits it. The same red edge marks problems in every form. */
 .form-boxes .field.invalid {
-  position: relative;
   box-shadow: inset 0 0 0 2px var(--red);
-  animation: flash-invalid 0.9s ease-out;
 }
 .field.invalid .entry-input {
   border-bottom-color: var(--red);
 }
-.field-error {
+.box.invalid {
+  border-color: var(--red);
+  box-shadow: inset 0 0 0 1px var(--red);
+}
+.box.invalid input {
+  border-left-color: var(--red);
+}
+.field-error,
+.box-error {
   display: block;
   width: 100%;
   font: 500 0.95rem var(--body);
@@ -1098,25 +1104,8 @@ h1 {
 .field.check.invalid {
   flex-wrap: wrap;
 }
-@keyframes flash-invalid {
-  0%,
-  50% {
-    background: rgb(196 49 42 / 0.14);
-    box-shadow: inset 0 0 0 3px var(--red);
-  }
-  25%,
-  75% {
-    background: transparent;
-    box-shadow: inset 0 0 0 1px var(--red);
-  }
-  100% {
-    background: transparent;
-    box-shadow: inset 0 0 0 2px var(--red);
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .ink-button.working::before,
-  .form-boxes .field.invalid {
+  .ink-button.working::before {
     animation: none;
   }
 }

@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"io"
 	"log"
 	"math/big"
@@ -85,7 +86,24 @@ func normalizeEmail(raw string) (string, error) {
 	if err != nil || address.Address != raw || len(raw) > 250 || !strings.Contains(raw, ".") {
 		return "", errors.New("Enter a valid email address.")
 	}
-	return strings.ToLower(raw), nil
+	return canonicalEmail(strings.ToLower(raw)), nil
+}
+
+// canonicalEmail maps Gmail spellings of one inbox to a single address:
+// Gmail ignores dots and anything after "+" in the name, and googlemail.com
+// is the same service. One inbox is then one account, whichever spelling
+// signs in.
+func canonicalEmail(email string) string {
+	name, domain, _ := strings.Cut(email, "@")
+	if domain != "gmail.com" && domain != "googlemail.com" {
+		return email
+	}
+	name, _, _ = strings.Cut(name, "+")
+	name = strings.ReplaceAll(name, ".", "")
+	if name == "" {
+		return email
+	}
+	return name + "@gmail.com"
 }
 
 func (a *authService) digest(parts ...string) string {
@@ -308,13 +326,40 @@ type telnyxMailer struct {
 	endpoint string
 	key      string
 	from     string
+	// logoURL is the public PNG shown at the top of the HTML email, usually
+	// <site>/email-logo.png. Mail clients do not load SVG or local images.
+	logoURL string
 }
+
+// codeEmailHTML is the HTML version of the sign-in email. The code is six
+// digits and the logo URL comes from configuration, but both are escaped.
+var codeEmailHTML = template.Must(template.New("code").Parse(`<!doctype html>
+<html><body style="margin:0;padding:0;background:#efece2">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#efece2;padding:32px 12px">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#fbf9f1;border:1px solid #1c2a6b">
+<tr><td style="background:#1c2a6b;padding:18px 24px">
+{{if .Logo}}<img src="{{.Logo}}" width="36" height="36" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:8px">{{end}}
+<span style="display:inline-block;vertical-align:middle;margin-left:10px;font:700 20px Arial,sans-serif;color:#fbf9f1">ApplyTally</span>
+</td></tr>
+<tr><td style="padding:28px 24px 8px;font:16px/1.5 Arial,sans-serif;color:#1c2a6b">Your sign-in code is</td></tr>
+<tr><td style="padding:4px 24px 20px"><span style="display:inline-block;padding:10px 16px;border:2px solid #1c2a6b;font:700 30px 'Courier New',monospace;letter-spacing:6px;color:#2140b8">{{.Code}}</span></td></tr>
+<tr><td style="padding:0 24px 28px;font:14px/1.5 Arial,sans-serif;color:#4d5a93">It expires in 10 minutes. If you did not request it, ignore this email.</td></tr>
+</table>
+</td></tr>
+</table>
+</body></html>`))
 
 func (m telnyxMailer) sendCode(ctx context.Context, email, code string) error {
 	if m.key == "" || m.from == "" {
 		return errors.New("Email sign-in is not configured.")
 	}
+	var html bytes.Buffer
+	if err := codeEmailHTML.Execute(&html, struct{ Logo, Code string }{m.logoURL, code}); err != nil {
+		return err
+	}
 	body, _ := json.Marshal(map[string]any{
+		"html_body": html.String(),
 		"from":      m.from,
 		"to":        []string{email},
 		"subject":   code + " is your ApplyTally sign-in code",

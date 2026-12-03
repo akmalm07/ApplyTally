@@ -32,8 +32,8 @@ function say(message, error = false) {
   status.classList.toggle("error", error);
 }
 
-// Field errors: the box flashes red and the problem is written under the
-// field, instead of the browser's own validation bubbles.
+// Field errors: the box gets a red border and the problem is written under
+// the field, instead of the browser's own validation bubbles.
 function fieldError(input, message) {
   const field = input.closest(".field");
   let note = field.querySelector(".field-error");
@@ -46,8 +46,6 @@ function fieldError(input, message) {
   note.textContent = message;
   input.setAttribute("aria-invalid", "true");
   input.setAttribute("aria-describedby", note.id);
-  field.classList.remove("invalid");
-  void field.offsetWidth; // restart the flash on a repeated mistake
   field.classList.add("invalid");
   input.focus();
 }

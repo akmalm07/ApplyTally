@@ -76,7 +76,7 @@ func (c *cloudServices) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, &input, 1024) {
 		return
 	}
-	if input.Confirm != user.Email {
+	if confirm, err := normalizeEmail(input.Confirm); err != nil || confirm != user.Email {
 		writeError(w, http.StatusBadRequest, errors.New("Type your account email to confirm."))
 		return
 	}

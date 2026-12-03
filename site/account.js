@@ -148,6 +148,10 @@ const appearance = {
       fontFamily: "'Courier Prime', 'Courier New', monospace",
     },
     ".Input:focus": { outline: "2px solid #2140b8", outlineOffset: "-2px", boxShadow: "none" },
+    // A card field with a problem: the same steady red edge as the site's forms.
+    ".Input--invalid": { borderColor: "#c4312a", boxShadow: "0 0 0 1px #c4312a", color: "#2140b8" },
+    ".Input--invalid:focus": { outline: "2px solid #c4312a", outlineOffset: "-2px", boxShadow: "none" },
+    ".Error": { color: "#c4312a", fontWeight: "500" },
     ".Label": {
       fontFamily: "'Barlow Condensed', 'Arial Narrow', sans-serif",
       fontWeight: "500",

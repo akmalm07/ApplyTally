@@ -52,7 +52,10 @@ func TestHostedDevServer(t *testing.T) {
 	var mailer mailer = mail
 	if os.Getenv("TELNYX_API_KEY") != "" && os.Getenv("TELNYX_FROM") != "" {
 		mailer = teeMailer{mail, telnyxMailer{client: client, endpoint: "https://api.telnyx.com/v2/email_messages",
-			key: os.Getenv("TELNYX_API_KEY"), from: os.Getenv("TELNYX_FROM")}}
+			key: os.Getenv("TELNYX_API_KEY"), from: os.Getenv("TELNYX_FROM"),
+			// Mail clients cannot load 127.0.0.1, so the email uses the
+			// production logo (or APPLYTALLY_EMAIL_LOGO_URL).
+			logoURL: envOr("APPLYTALLY_EMAIL_LOGO_URL", "https://applytally.app/email-logo.png")}}
 		t.Log("sending sign-in codes through Telnyx")
 	}
 	cloud := &cloudServices{

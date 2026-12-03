@@ -65,3 +65,15 @@ The promo code lives in the `applytally-promo` secret. `limit` is how many peopl
 ```
 
 To close the code, add a version with `"limit": 0`. Raising `limit` reopens it for more people. Redemptions are counted in Firestore (`promos/<hash>`), and each account can redeem one code.
+
+## Logo in email inboxes
+
+Sign-in emails show the logo in the message itself ([site/email-logo.png](../site/email-logo.png), loaded from `APPLYTALLY_SITE_URL`). The round picture beside the sender's name is separate: inboxes take it from BIMI, not from the email.
+
+1. **DMARC at enforcement.** SPF and DKIM must pass for the Telnyx sending domain, and the domain needs `_dmarc` with `p=quarantine` or `p=reject` (not `p=none`).
+2. **BIMI record.** Publish the logo, which is deployed with the site as [site/bimi.svg](../site/bimi.svg) in the SVG Tiny PS format BIMI requires:
+   ```
+   default._bimi.applytally.app  TXT  "v=BIMI1; l=https://applytally.app/bimi.svg; a="
+   ```
+   Yahoo and some other providers show the logo with this alone.
+3. **Gmail and Apple Mail** also need a Verified Mark Certificate (requires a registered trademark) or a Common Mark Certificate (requires the logo in public use for a year), bought yearly from DigiCert or Entrust. Put the certificate's PEM URL in `a=`.
