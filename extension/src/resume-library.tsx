@@ -8,7 +8,8 @@ import {
   type ResumeSelection,
   type ResumeVersion,
 } from "./contracts.js";
-import { byId, button, el, perform, status } from "./ui.js";
+import { useEffect, useState } from "react";
+import { useActivity } from "./ui.js";
 
 const storageKey = "resumeLibrary";
 const versionLimit = 12;
@@ -158,7 +159,7 @@ export async function downloadOriginal(version: ResumeVersion) {
 
 export function saveDownload(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
-  const link = el("a");
+  const link = document.createElement("a");
   link.href = url;
   link.download = name;
   document.body.append(link);
@@ -167,96 +168,149 @@ export function saveDownload(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
-export class ResumeLibraryView {
-  constructor(
-    private readonly add: () => void,
-    private readonly contact: () => Contact | undefined,
-    private readonly changed: () => Promise<void>,
-  ) {
-    byId("add-resume-version").addEventListener("click", this.add);
+export function ResumeLibraryView({
+  active,
+  add,
+  contact,
+  changed,
+}: {
+  active: boolean;
+  add: () => void;
+  contact?: Contact;
+  changed: () => Promise<void>;
+}) {
+  const { perform, status } = useActivity();
+  const [versions, setVersions] = useState<ResumeVersion[]>();
+  useEffect(() => {
+    let current = true;
+    let changedSinceLoad = false;
+    function refresh(
+      changes: Record<string, chrome.storage.StorageChange>,
+      area: string,
+    ) {
+      const library = changes[storageKey];
+      if (area !== "local" || !library) return;
+      changedSinceLoad = true;
+      setVersions(Array.isArray(library.newValue) ? library.newValue : []);
+    }
+    chrome.storage.onChanged.addListener(refresh);
+    void loadResumeLibrary()
+      .then((result) => {
+        if (current && !changedSinceLoad) setVersions(result);
+      })
+      .catch(() => {
+        if (current && active)
+          status("Could not open the résumé library.", true);
+      });
+    return () => {
+      current = false;
+      chrome.storage.onChanged.removeListener(refresh);
+    };
+  }, [active, status]);
+
+  function download(version: ResumeVersion) {
+    void perform("Preparing your download…", async () => {
+      if (version.original) {
+        await downloadOriginal(version);
+      } else {
+        if (!contact)
+          throw new Error(
+            "Save your profile to add contact details to the tailored DOCX.",
+          );
+        const blob = await api.resume(contact, version.evidence);
+        saveDownload(blob, "ApplyTally-tailored-resume.docx");
+      }
+      status("Résumé downloaded.");
+    });
   }
 
-  async render() {
-    const versions = await loadResumeLibrary();
-    const root = byId("resume-library");
-    root.replaceChildren();
-    byId("resume-library-count").textContent = versions.length
-      ? `${versions.length} of ${versionLimit} versions saved in this browser.`
-      : "Add a résumé to compare it with your next job posting.";
-    for (const version of [...versions].reverse()) {
-      const row = el("article", "", "section version");
-      row.append(
-        el("h2", version.name),
-        el(
-          "p",
-          `${version.original ? "Original" : "Tailored copy"} · ${version.evidence.length} ${version.evidence.length === 1 ? "entry" : "entries"}`,
-          "fine",
-        ),
-      );
-      const preview = el("details");
-      const entries = el("ul", "", "entries");
-      for (const evidence of version.evidence) {
-        const item = el("li");
-        item.append(
-          el("strong", evidence.title),
-          el(
-            "p",
-            [kinds[evidence.kind], evidence.organization, evidence.dates]
-              .filter(Boolean)
-              .join(" · "),
-            "fine",
-          ),
-        );
-        if (evidence.detail) item.append(el("p", evidence.detail));
-        entries.append(item);
-      }
-      preview.append(el("summary", "View résumé entries"), entries);
-      const actions = el("div", "", "actions");
-      actions.append(
-        button(
-          version.original ? "Download original" : "Download DOCX",
-          "secondary compact",
-          () => {
-            void perform("Preparing your download…", async () => {
-              if (version.original) {
-                await downloadOriginal(version);
-              } else {
-                const contact = this.contact();
-                if (!contact)
-                  throw new Error(
-                    "Save your profile to add contact details to the tailored DOCX.",
-                  );
-                const blob = await api.resume(contact, version.evidence);
-                saveDownload(blob, "ApplyTally-tailored-resume.docx");
-              }
-              status("Résumé downloaded.");
-            });
-          },
-        ),
-      );
-      const remove = button("Remove", "quiet danger", () => {
-        if (
-          !window.confirm(
-            `Remove “${version.name}” from this browser’s résumé library?`,
-          )
-        )
-          return;
-        void perform("Removing résumé version…", async () => {
-          await navigator.locks.request(storageKey, async () => {
-            const current = await loadResumeLibrary();
-            await chrome.storage.local.set({
-              [storageKey]: current.filter((item) => item.id !== version.id),
-            });
-          });
-          await this.changed();
-          await this.render();
-          status("Résumé version removed.");
+  function remove(version: ResumeVersion) {
+    if (
+      !window.confirm(
+        `Remove “${version.name}” from this browser’s résumé library?`,
+      )
+    )
+      return;
+    void perform("Removing résumé version…", async () => {
+      await navigator.locks.request(storageKey, async () => {
+        const current = await loadResumeLibrary();
+        await chrome.storage.local.set({
+          [storageKey]: current.filter((item) => item.id !== version.id),
         });
       });
-      remove.setAttribute("aria-label", `Remove ${version.name}`);
-      actions.append(remove);
-      row.append(preview, actions);
-      root.append(row);
-    }
+      await changed();
+      setVersions(await loadResumeLibrary());
+      status("Résumé version removed.");
+    });
   }
+
+  return (
+    <>
+      <h1>Résumé library</h1>
+      <p className="intro" id="resume-library-count">
+        {versions &&
+          (versions.length
+            ? `${versions.length} of ${versionLimit} versions saved in this browser.`
+            : "Add a résumé to compare it with your next job posting.")}
+      </p>
+      <div className="actions">
+        <button
+          type="button"
+          id="add-resume-version"
+          className="primary"
+          onClick={add}
+        >
+          Add résumé version
+        </button>
+      </div>
+      <div id="resume-library">
+        {versions
+          ?.slice()
+          .reverse()
+          .map((version) => (
+            <article className="section version" key={version.id}>
+              <h2>{version.name}</h2>
+              <p className="fine">{`${version.original ? "Original" : "Tailored copy"} · ${version.evidence.length} ${version.evidence.length === 1 ? "entry" : "entries"}`}</p>
+              <details>
+                <summary>View résumé entries</summary>
+                <ul className="entries">
+                  {version.evidence.map((evidence) => (
+                    <li key={evidence.id}>
+                      <strong>{evidence.title}</strong>
+                      <p className="fine">
+                        {[
+                          kinds[evidence.kind],
+                          evidence.organization,
+                          evidence.dates,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
+                      {evidence.detail && <p>{evidence.detail}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="secondary compact"
+                  onClick={() => download(version)}
+                >
+                  {version.original ? "Download original" : "Download DOCX"}
+                </button>
+                <button
+                  type="button"
+                  className="quiet danger"
+                  aria-label={`Remove ${version.name}`}
+                  onClick={() => remove(version)}
+                >
+                  Remove
+                </button>
+              </div>
+            </article>
+          ))}
+      </div>
+    </>
+  );
 }

@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": "site",
+    "public": "dist/site",
     "cleanUrls": true,
     "trailingSlash": true,
     "ignore": ["**/.*"],

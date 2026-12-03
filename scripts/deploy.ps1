@@ -26,16 +26,12 @@ try {
 } finally { Pop-Location }
 
 if (-not $SkipSite) {
-  # Deploy a copy of the site with the API origin in config.js and in the
-  # Content-Security-Policy, so the committed files stay environment-free.
+  # Build the React site with the same API origin used in Hosting's CSP.
+  node (Join-Path $PSScriptRoot "build-site.mjs") $api
+  if ($LASTEXITCODE -ne 0) { throw "Website build failed" }
   $out = Join-Path $root "dist"
-  $copy = Join-Path $out "site"
-  if (Test-Path $copy) { Remove-Item -Recurse -Force $copy }
-  New-Item -ItemType Directory -Force $out | Out-Null
-  Copy-Item -Recurse (Join-Path $root "site") $copy
-  $config = Join-Path $copy "config.js"
-  (Get-Content -Raw $config).Replace("__API_ORIGIN__", $api) | Set-Content -NoNewline -Encoding utf8 $config
   $hosting = Get-Content -Raw (Join-Path $root "firebase.json") | ConvertFrom-Json
+  $hosting.hosting.public = "site"
   $hosting.hosting | Add-Member -NotePropertyName site -NotePropertyValue $site -Force
   $json = ($hosting | ConvertTo-Json -Depth 20).Replace("__API_ORIGIN__", $api)
   $json | Set-Content -Encoding utf8 (Join-Path $out "firebase.json")

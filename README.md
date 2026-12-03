@@ -1,6 +1,6 @@
 # ApplyTally
 
-A TypeScript Chromium extension and a Go service for matching your profile to a job, tailoring a résumé, and filling the application fields you approve. The service runs locally for development and on Google Cloud Run for released builds. The marketing website is in [site/](site/). Deployment is described in [docs/deploy.md](docs/deploy.md).
+A React and TypeScript Chromium extension and a Go service for matching your profile to a job, tailoring a résumé, and filling the application fields you approve. The service runs locally for development and on Google Cloud Run for released builds. The React website is in [site/](site/). Deployment is described in [docs/deploy.md](docs/deploy.md).
 
 ## Run locally
 
@@ -34,7 +34,7 @@ docker run --rm -p 127.0.0.1:3210:3210 -v "${PWD}:/src" -w /src -e APPLYTALLY_DE
 
 Read the emailed code from `http://127.0.0.1:3210/test/code?email=<address>`. `http://127.0.0.1:3210/test/user?email=<address>&card=1` stands in for adding a card; `applications=20`, `pastDue=1` and `monthCents=1995` set up the other billing states. The promo code is `EARLY`.
 
-Run `npm run stripe:setup` once to create the ApplyTally products and prices in your Stripe sandbox. To try Google sign-in locally, create an OAuth *Web application* client, put its ID in `.env` as `GOOGLE_CLIENT_ID`, and add these authorized redirect URIs: `http://localhost:4173/auth/google/` and `http://127.0.0.1:4173/auth/google/` (website preview), and `https://gafjfjemejpobbmdbjofmkcajknkcefc.chromiumapp.org/` (the unpacked extension, whose ID is fixed by the manifest key). Add `http://localhost:4173` and `http://127.0.0.1:4173` as authorized JavaScript origins. Preview the website at the same time with `npx http-server site -p 4173 --cors`. Register or log in at `http://127.0.0.1:4173/register/`, then buy credits or save a card at `/account/` with [Stripe test cards](https://docs.stripe.com/testing) such as `4242 4242 4242 4242`.
+Run `npm run stripe:setup` once to create the ApplyTally products and prices in your Stripe sandbox. To try Google sign-in locally, create an OAuth *Web application* client, put its ID in `.env` as `GOOGLE_CLIENT_ID`, and add these authorized redirect URIs: `http://localhost:4173/auth/google/` and `http://127.0.0.1:4173/auth/google/` (website preview), and `https://gafjfjemejpobbmdbjofmkcajknkcefc.chromiumapp.org/` (the unpacked extension, whose ID is fixed by the manifest key). Add `http://localhost:4173` and `http://127.0.0.1:4173` as authorized JavaScript origins. Preview the website at the same time by running `npm run build:site`, then `npx http-server dist/site -p 4173 --cors`. Register or log in at `http://127.0.0.1:4173/register/`, then buy credits or save a card at `/account/` with [Stripe test cards](https://docs.stripe.com/testing) such as `4242 4242 4242 4242`.
 
 ## Data handling
 
@@ -47,9 +47,9 @@ Autofill is bound to the active tab, URL, document, and reviewed controls. It le
 - `npm run typecheck` and `npm run format:check`
 - `go test ./...` and `go vet ./...`
 - `npx playwright install chromium` once, then `npm test`
-- The browser suite starts its own Go and upstream fixtures on port 3210, in local and hosted mode. Stop a running development backend before running the suite. It uses synthetic data and makes no provider calls. If Windows Application Control blocks Go test binaries, run `$env:APPLYTALLY_FIXTURE_RUNNER="docker"; npm test` to run the fixtures in Linux Docker.
+- The browser suite uses synthetic data for the extension and website. The extension's Go fixtures use port 3210 by default. To keep a development backend running on that port, set `$env:APPLYTALLY_API_BASE="http://127.0.0.1:13210"` before running `npm test`. If Windows Application Control blocks Go test binaries, set `$env:APPLYTALLY_FIXTURE_RUNNER="docker"` to use the Linux fixtures.
 - `terraform -chdir=infra/terraform validate`, and `docker build .` for the Cloud Run image.
-- Preview the website with `npx http-server site -p 4173`.
+- Build the website with `npm run build:site`, then preview it with `npx http-server dist/site -p 4173`.
 - `npm run package` builds the Chrome Web Store upload; see [docs/publishing.md](docs/publishing.md). Firefox and Safari targets live on the `firefox` branch.
 
 Provider references are [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [OpenAI embeddings](https://platform.openai.com/docs/api-reference/embeddings), [TypeSafe's Jev API](https://api.typesafe.ai/redoc), and [GitHub public repositories](https://docs.github.com/en/rest/repos/repos#list-repositories-for-a-user).

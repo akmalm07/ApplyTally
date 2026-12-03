@@ -4,8 +4,8 @@ What remains before ApplyTally takes real money, ordered by risk. Items marked *
 
 ## Launch blockers
 
-1. **Legal pages (blocker).** Stripe and the Chrome Web Store both expect Terms of Service, a privacy policy reviewed by counsel, and a refund policy. `site/privacy/` is an accurate data notice, not a legal policy. It also needs a real support address.
-2. **Chrome Web Store listing (blocker).** Build with `APPLYTALLY_STORE_BUILD=1`. Fill in the privacy-practices form, which covers personal data, form autofill, and why `identity`, `scripting` and `activeTab` are needed. Put the store ID in `extension_origins` and the install page link (`site/install/`).
+1. **Legal pages (blocker).** Stripe and the Chrome Web Store both expect Terms of Service, a privacy policy reviewed by counsel, and a refund policy. `/privacy/` is an accurate data notice, not a legal policy. It also needs a real support address.
+2. **Chrome Web Store listing (blocker).** Build with `APPLYTALLY_STORE_BUILD=1`. Fill in the privacy-practices form, which covers personal data, form autofill, and why `identity`, `scripting` and `activeTab` are needed. Put the store ID in `extension_origins` and the install page link (`site/src/information.tsx`).
 3. **Retention decisions (blocker under GDPR/CCPA).** Account export and deletion are implemented (`/v1/account/export`, `/v1/account/delete`). Counsel must still set how long `usage` totals (tax records) and `tombstones` (keyed email fingerprints that stop free-tier resets) are kept, and add a scheduled purge.
 4. **Sales tax and VAT.** Usage invoices go to buyers in many jurisdictions. Turn on Stripe Tax, or move to a merchant of record.
 5. **Stripe's minimum charge.** Stripe cannot charge cards for very small amounts (USD $0.50 at the time of writing). Before launch, confirm in test mode how Stripe handles a sub-minimum monthly invoice for this account. Then decide whether to carry small balances forward or waive them.

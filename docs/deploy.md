@@ -41,10 +41,11 @@ The hosted stack is serverless and scales to zero:
 ## Every release
 
 ```powershell
+npm ci
 ./scripts/deploy.ps1 -Project <project>
 ```
 
-This builds and pushes `api:<git-sha>`, runs `terraform apply -var image=...`, and deploys `site/` to Firebase Hosting. The script copies the site to `dist/site`, writes the API origin into `config.js` and the Content-Security-Policy, and deploys that copy.
+The script builds and pushes `api:<git-sha>` and applies Terraform with that image. It builds the React website into `dist/site` and publishes it to Firebase Hosting, using the same API origin in the bundle and Content Security Policy.
 
 Build the Chrome Web Store package against the hosted API:
 

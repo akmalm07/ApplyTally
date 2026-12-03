@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { build } from "esbuild";
 import {
   cpSync,
   existsSync,
@@ -37,14 +38,26 @@ if (existsSync(output)) {
 }
 execFileSync(
   process.execPath,
-  ["node_modules/typescript/bin/tsc", "--outDir", output],
-  { cwd: root, stdio: "inherit" },
+  ["node_modules/typescript/bin/tsc", "--noEmit"],
+  {
+    cwd: root,
+    stdio: "inherit",
+  },
 );
 cpSync(resolve(root, "extension", "static"), output, { recursive: true });
-writeFileSync(
-  resolve(output, "config.js"),
-  `export const apiBase = ${JSON.stringify(api.origin)};\n`,
-);
+await build({
+  entryPoints: [resolve(root, "extension", "src", "panel.tsx")],
+  outfile: resolve(output, "panel.js"),
+  bundle: true,
+  format: "esm",
+  target: "es2023",
+  minify: true,
+  legalComments: "eof",
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    __API_ORIGIN__: JSON.stringify(api.origin),
+  },
+});
 const manifestPath = resolve(output, "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 // Local builds keep the original loopback permission; hosted builds may only

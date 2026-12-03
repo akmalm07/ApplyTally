@@ -11,6 +11,13 @@ import { test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
 import { chromium } from "playwright";
 
+const fixtureURL = new URL(
+  process.env.APPLYTALLY_API_BASE ?? "http://127.0.0.1:3210",
+);
+assert.equal(fixtureURL.protocol, "http:");
+assert.equal(fixtureURL.hostname, "127.0.0.1");
+assert.ok(fixtureURL.port, "Set a loopback port for the Go fixtures.");
+const fixtureApi = fixtureURL.origin;
 const bundle = resolve("dist/extension");
 const manifest = JSON.parse(
   readFileSync(join(bundle, "manifest.json"), "utf8"),
@@ -47,7 +54,7 @@ function startFixture(name, flag) {
           "run",
           "--rm",
           "-p",
-          "127.0.0.1:3210:3210",
+          `127.0.0.1:${fixtureURL.port}:3210`,
           "-e",
           `${flag}=1`,
           "-e",
@@ -65,7 +72,11 @@ function startFixture(name, flag) {
           ...args,
         ])
       : spawn("go", args, {
-          env: { ...process.env, [flag]: "1" },
+          env: {
+            ...process.env,
+            [flag]: "1",
+            APPLYTALLY_FIXTURE_LISTEN: fixtureURL.host,
+          },
           stdio: ["ignore", "pipe", "pipe"],
         });
   let text = "";
@@ -78,7 +89,7 @@ function startFixture(name, flag) {
 }
 
 async function stopFixture(backend) {
-  await fetch("http://127.0.0.1:3210/test/shutdown").catch(() => undefined);
+  await fetch(`${fixtureApi}/test/shutdown`).catch(() => undefined);
   if (backend.exitCode === null) {
     await Promise.race([once(backend, "exit"), wait(15000)]);
   }
@@ -115,11 +126,11 @@ test(
     await eventually(
       async () => {
         assert.equal(backend.exitCode, null, output());
-        const health = await fetch("http://127.0.0.1:3210/healthz");
+        const health = await fetch(`${fixtureApi}/healthz`);
         assert.equal(health.status, 200);
         assert.equal(health.headers.get("x-applytally-fixture"), "ready");
       },
-      "Go fixture did not start. Stop any backend already on port 3210 before this test.",
+      "Go fixture did not start. Use an available loopback port in APPLYTALLY_API_BASE for the build and tests.",
       1200,
     );
 
@@ -673,7 +684,7 @@ test(
     await eventually(
       async () => {
         assert.equal(backend.exitCode, null, output());
-        const health = await fetch("http://127.0.0.1:3210/healthz");
+        const health = await fetch(`${fixtureApi}/healthz`);
         assert.equal(health.headers.get("x-applytally-fixture"), "ready");
       },
       "Hosted Go fixture did not start.",
@@ -713,9 +724,7 @@ test(
     await panel.getByRole("button", { name: "Email me a code" }).click();
     await visible(status(/sent a 6-digit code/));
     const code = await (
-      await fetch(
-        "http://127.0.0.1:3210/test/code?email=applicant@example.test",
-      )
+      await fetch(`${fixtureApi}/test/code?email=applicant@example.test`)
     ).text();
     assert.match(code, /^\d{6}$/);
     await panel
@@ -763,7 +772,7 @@ test(
       await panel.getByRole("button", { name: "Email me a code" }).click();
       await visible(status(/sent a 6-digit code/));
       const sent = await (
-        await fetch(`http://127.0.0.1:3210/test/code?email=${email}`)
+        await fetch(`${fixtureApi}/test/code?email=${email}`)
       ).text();
       await panel.getByLabel(/Code sent to/).fill(sent);
       await panel.getByRole("button", { name: "Sign in" }).click();
@@ -784,7 +793,7 @@ test(
       panel.getByRole("heading", { name: "Sign in to ApplyTally" }),
     );
 
-    const restart = await fetch("http://127.0.0.1:3210/test/clock?advance=61");
+    const restart = await fetch(`${fixtureApi}/test/clock?advance=61`);
     assert.equal(restart.status, 200);
     await signIn("second@example.test");
     await panel.getByRole("button", { name: "Account", exact: true }).click();
