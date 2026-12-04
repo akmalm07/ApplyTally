@@ -31,6 +31,12 @@ const extensionId = createHash("sha256")
 const csv = Buffer.from(
   "School Name,Degree Name,Start Date,End Date,Notes\nExample Conservatory,Bachelor of Music,2018,2022,Classical piano performance\n",
 );
+// Laid out like LinkedIn's Positions.csv, saved by the browser as a second
+// download, with Windows line endings and a current role.
+const positionsCsv = Buffer.from(
+  "\ufeffCompany Name,Title,Description,Location,Started On,Finished On\r\n" +
+    'Example Studio,Accompanist,"Rehearsal pianist for the spring season.\r\n- Played 40 performances",Remote,Mar 2022,\r\n',
+);
 
 const listing = readFileSync(
   new URL("./fixtures/job.html", import.meta.url),
@@ -217,12 +223,19 @@ test(
           .getByRole("button", { name: "Import", exact: true })
           .click();
         await visible(panel.getByText("queue-worker", { exact: true }));
-        await panel.locator("#linkedin-files").setInputFiles({
-          name: "Education.csv",
-          mimeType: "text/csv",
-          buffer: csv,
-        });
+        await panel.locator("#linkedin-files").setInputFiles([
+          { name: "Education.csv", mimeType: "text/csv", buffer: csv },
+          {
+            name: "Positions (1).csv",
+            mimeType: "text/csv",
+            buffer: positionsCsv,
+          },
+        ]);
         await visible(panel.getByText("Bachelor of Music", { exact: true }));
+        await visible(panel.getByText("Accompanist", { exact: true }));
+        await visible(
+          panel.getByText("Experience · LinkedIn · Example Studio"),
+        );
         await panel.reload();
         await visible(
           panel.getByRole("heading", { name: "Build your profile" }),
@@ -231,7 +244,7 @@ test(
           await panel.getByLabel("Full name").inputValue(),
           "Zoë Example",
         );
-        assert.equal(await panel.locator("#evidence-list > li").count(), 3);
+        assert.equal(await panel.locator("#evidence-list > li").count(), 4);
         await panel
           .getByRole("button", { name: "Save profile", exact: true })
           .click();
@@ -248,7 +261,7 @@ test(
           await panel.getByLabel("Full name").inputValue(),
           "Zoë Example",
         );
-        assert.equal(await panel.locator("#evidence-list > li").count(), 3);
+        assert.equal(await panel.locator("#evidence-list > li").count(), 4);
         await panel.getByRole("button", { name: "Job", exact: true }).click();
       },
     );
@@ -786,6 +799,122 @@ test(
     assert.equal(account.status, 200);
     assert.equal((await account.json()).account.unlimitedAccess, true);
     await website.close();
+
+    // The website's profile page edits the extension's profile. The built
+    // site is served on the fixture's site origin, which the extension trusts.
+    const siteDir = resolve("dist/site");
+    const types = {
+      ".html": "text/html",
+      ".js": "text/javascript",
+      ".css": "text/css",
+      ".svg": "image/svg+xml",
+      ".png": "image/png",
+      ".woff2": "font/woff2",
+    };
+    await context.route(
+      (url) =>
+        url.origin === "http://127.0.0.1:3210" &&
+        !/^\/(v1|test|healthz)\b/.test(url.pathname),
+      async (route) => {
+        let path = new URL(route.request().url()).pathname;
+        if (path.endsWith("/")) path += "index.html";
+        try {
+          const body = readFileSync(join(siteDir, path));
+          const type = types[path.slice(path.lastIndexOf("."))] ?? "text/plain";
+          await route.fulfill({ body, contentType: type });
+        } catch {
+          await route.fulfill({ status: 404, body: "Not found" });
+        }
+      },
+    );
+    const site = await context.newPage();
+    await site.goto("http://127.0.0.1:3210/terms/");
+    await site.evaluate(
+      ({ token, email }) =>
+        localStorage.setItem(
+          "applytally.session",
+          JSON.stringify({ token, email }),
+        ),
+      webSession,
+    );
+    await site.goto("http://127.0.0.1:3210/profile/");
+    await visible(site.getByText(/Kept by the ApplyTally extension/));
+    await visible(site.getByRole("heading", { name: "Build your profile" }));
+    await site.getByLabel("Full name").fill("Applicant Example");
+    await site.getByRole("button", { name: "Add skill" }).click();
+    await site.getByLabel("Title").fill("Sight-reading");
+    await site.getByRole("button", { name: "Add to profile" }).click();
+    await site.locator("#linkedin-files").setInputFiles({
+      name: "Positions (1).csv",
+      mimeType: "text/csv",
+      buffer: positionsCsv,
+    });
+    await visible(site.getByText("Accompanist", { exact: true }));
+    mkdirSync(resolve("test-results"), { recursive: true });
+    await site.setViewportSize({ width: 1100, height: 900 });
+    await site.screenshot({
+      path: join(resolve("test-results"), "website-profile.png"),
+      fullPage: true,
+    });
+    await site.getByRole("button", { name: "Save profile" }).click();
+    await site
+      .locator("[data-status]")
+      .filter({ hasNotText: /Saving/ })
+      .filter({ hasText: /\S/ })
+      .waitFor({ timeout: 15000 });
+    assert.match(
+      await site.locator("[data-status]").innerText(),
+      /Profile saved\. Open a job posting/,
+    );
+    const stored = await panel.evaluate(() =>
+      chrome.storage.local.get("profile"),
+    );
+    assert.deepEqual(stored.profile.evidence.map((item) => item.title).sort(), [
+      "Accompanist",
+      "Sight-reading",
+    ]);
+    assert.equal(stored.profile.contact.name, "Applicant Example");
+    assert.ok(stored.profile.index, "the extension indexed the profile");
+    // Other pages, other sessions and unopened tabs are refused.
+    const ask = (message) =>
+      chrome.runtime.sendMessage(
+        document.documentElement.dataset.extension,
+        message,
+      );
+    const bridgeExtension = new URL(panel.url()).host;
+    const other = await context.newPage();
+    await other.goto("http://127.0.0.1:3210/terms/");
+    await other.evaluate((id) => {
+      document.documentElement.dataset.extension = id;
+    }, bridgeExtension);
+    const refusedOpen = await other.evaluate(ask, {
+      type: "profile",
+      op: "open",
+      token: webSession.token,
+    });
+    assert.equal(refusedOpen.error, "Not allowed.");
+    const refusedSave = await other.evaluate(ask, {
+      type: "profile",
+      op: "clear",
+    });
+    assert.match(refusedSave.error, /lost access/);
+    await other.goto("http://127.0.0.1:3210/profile/");
+    await other.evaluate((id) => {
+      document.documentElement.dataset.extension = id;
+    }, bridgeExtension);
+    const forged = await other.evaluate(ask, {
+      type: "profile",
+      op: "open",
+      token: "v1.forged.token",
+    });
+    assert.match(forged.error, /Log in on this website again/);
+    await other.close();
+    await site.close();
+    assert.equal(
+      (await panel.evaluate(() => chrome.storage.local.get("profile"))).profile
+        .evidence.length,
+      2,
+    );
     const screenshots = resolve("test-results");
     mkdirSync(screenshots, { recursive: true });
     await panel.screenshot({ path: join(screenshots, "account.png") });

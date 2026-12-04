@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -156,10 +158,15 @@ func (c *cloudServices) websiteSession(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"token": c.auth.issue(user), "email": user.Email})
 }
 
+var validExtensionID = regexp.MustCompile(`^[a-p]{32}$`)
+
 func (s *server) configHandler(w http.ResponseWriter, r *http.Request) {
 	config := map[string]any{"auth": s.cloud != nil, "billing": s.cloud != nil}
 	if s.cloud != nil {
 		config["googleClientId"] = s.cloud.auth.googleClientID
+		if id := s.cloud.auth.googleExtensionClientID; id != "" {
+			config["googleExtensionClientId"] = id
+		}
 		config["pricing"] = s.cloud.billing.pricing
 		config["siteUrl"] = s.cloud.siteURL
 		config["stripePublishableKey"] = s.cloud.stripePublishableKey
@@ -167,6 +174,16 @@ func (s *server) configHandler(w http.ResponseWriter, r *http.Request) {
 			config["stripePaymentMethodConfiguration"] = s.cloud.stripe.paymentMethods(r.Context())
 		}
 		config["creditPacks"] = creditPacks
+		// The website's profile page talks to the installed extension, which
+		// it finds by the extension IDs this server already accepts.
+		ids := []string{}
+		for origin := range s.origins {
+			if id, ok := strings.CutPrefix(origin, "chrome-extension://"); ok && validExtensionID.MatchString(id) {
+				ids = append(ids, id)
+			}
+		}
+		slices.Sort(ids)
+		config["extensionIds"] = ids
 	}
 	writeJSON(w, http.StatusOK, config)
 }
@@ -518,7 +535,7 @@ func newCloudServices(ctx context.Context, client *http.Client) (*cloudServices,
 	return &cloudServices{
 		auth: &authService{
 			store: store, key: []byte(os.Getenv("SESSION_SIGNING_KEY")), google: google, now: now,
-			googleClientID: os.Getenv("GOOGLE_CLIENT_ID"),
+			googleClientID: os.Getenv("GOOGLE_CLIENT_ID"), googleExtensionClientID: os.Getenv("GOOGLE_EXTENSION_CLIENT_ID"),
 			mailer: telnyxMailer{client: client, endpoint: "https://api.telnyx.com/v2/email_messages",
 				key: os.Getenv("TELNYX_API_KEY"), from: os.Getenv("TELNYX_FROM"),
 				logoURL: strings.TrimRight(os.Getenv("APPLYTALLY_SITE_URL"), "/") + "/email-logo.png"},

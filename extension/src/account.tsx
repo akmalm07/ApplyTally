@@ -232,13 +232,15 @@ function SignIn({
         Your account tracks the applications you make. Your profile stays in
         this browser.
       </p>
-      {config.googleClientId && (
+      {(config.googleExtensionClientId || config.googleClientId) && (
         <>
           <button
             type="button"
             className="primary wide"
             onClick={() => {
-              if (config.googleClientId) google(config.googleClientId);
+              const clientId =
+                config.googleExtensionClientId || config.googleClientId;
+              if (clientId) google(clientId);
             }}
           >
             Continue with Google

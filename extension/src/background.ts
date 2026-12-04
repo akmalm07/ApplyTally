@@ -1,4 +1,9 @@
 import { api } from "./api.js";
+import { apiBase } from "./config.js";
+import type { Profile, ProfileDraft } from "./contracts.js";
+import { cleanContact, cleanEvidence, githubHandle } from "./profile-rules.js";
+import { storeProfile } from "./profile-store.js";
+import { saveImportedResume } from "./resume-library.js";
 import { sessionEmail } from "./session.js";
 
 interface PaymentTab {
@@ -111,4 +116,219 @@ chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
 
 chrome.tabs.onRemoved.addListener((id) => {
   void chrome.storage.session.remove(tabKey(id));
+});
+
+// The website's /profile/ page edits the profile kept here. The page is
+// answered only from the ApplyTally site, in its top frame, after it proves
+// with its own session that it is signed in to the same account as the
+// extension. That tab then stays authorized for 30 minutes of activity.
+interface ProfileTab {
+  origin: string;
+  email: string;
+  expiresAt: number;
+}
+const profileTabKey = (id: number) => `profileTab:${id}`;
+const profileTabLifetime = 30 * 60_000;
+
+type ProfileRequest = { type: "profile"; op: string } & Record<string, unknown>;
+
+async function siteOrigin(): Promise<string> {
+  const siteUrl = (await api.config()).siteUrl;
+  if (!siteUrl) throw new Error("The ApplyTally website is not configured.");
+  return new URL(siteUrl).origin;
+}
+
+function fromProfilePage(sender: chrome.runtime.MessageSender, origin: string) {
+  return (
+    sender.tab?.id !== undefined &&
+    sender.frameId === 0 &&
+    sender.origin === origin &&
+    !!sender.url &&
+    new URL(sender.url).pathname === "/profile/"
+  );
+}
+
+async function websiteEmail(token: unknown): Promise<string | undefined> {
+  if (typeof token !== "string" || token.length > 2000) return undefined;
+  const response = await fetch(`${apiBase}/v1/account`, {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: "omit",
+  }).catch(() => undefined);
+  if (!response?.ok) return undefined;
+  const body = (await response.json().catch(() => ({}))) as {
+    account?: { email?: unknown };
+  };
+  return typeof body.account?.email === "string"
+    ? body.account.email
+    : undefined;
+}
+
+async function openProfile(
+  message: ProfileRequest,
+  sender: chrome.runtime.MessageSender,
+) {
+  const origin = await siteOrigin();
+  if (!fromProfilePage(sender, origin)) return { error: "Not allowed." };
+  const extensionEmail = await sessionEmail();
+  if (!extensionEmail)
+    return {
+      error:
+        "Sign in to the ApplyTally extension with this account, then reload this page.",
+      code: "extension-signed-out",
+    };
+  const email = await websiteEmail(message.token);
+  if (!email) return { error: "Log in on this website again.", code: "login" };
+  if (email.toLowerCase() !== extensionEmail.toLowerCase())
+    return {
+      error: `The extension is signed in as ${extensionEmail}. Sign in to both with the same account to edit your profile here.`,
+      code: "different-account",
+    };
+  const tab: ProfileTab = {
+    origin,
+    email,
+    expiresAt: Date.now() + profileTabLifetime,
+  };
+  await chrome.storage.session.set({ [profileTabKey(sender.tab!.id!)]: tab });
+  const [{ profile }, { profileDraft }] = await Promise.all([
+    chrome.storage.local.get<{ profile?: Profile }>("profile"),
+    chrome.storage.session.get<{ profileDraft?: ProfileDraft }>("profileDraft"),
+  ]);
+  // The search index stays here; the page only needs the entries.
+  return {
+    ok: true,
+    email,
+    profile: profile && {
+      contact: profile.contact,
+      evidence: profile.evidence,
+    },
+    draft: profileDraft,
+  };
+}
+
+async function authorizedProfileTab(sender: chrome.runtime.MessageSender) {
+  const id = sender.tab?.id;
+  if (id === undefined || sender.frameId !== 0) return false;
+  const key = profileTabKey(id);
+  const tab = (
+    await chrome.storage.session.get<Record<string, ProfileTab>>(key)
+  )[key];
+  const email = await sessionEmail();
+  if (
+    !tab ||
+    tab.expiresAt <= Date.now() ||
+    tab.origin !== sender.origin ||
+    !sender.url ||
+    new URL(sender.url).pathname !== "/profile/" ||
+    !email ||
+    email.toLowerCase() !== tab.email.toLowerCase()
+  ) {
+    await chrome.storage.session.remove(key);
+    return false;
+  }
+  tab.expiresAt = Date.now() + profileTabLifetime;
+  await chrome.storage.session.set({ [key]: tab });
+  return true;
+}
+
+function text(value: unknown, max: number): string {
+  if (typeof value !== "string" || value.length > max)
+    throw new Error("That request is not valid.");
+  return value;
+}
+
+async function runProfile(message: ProfileRequest) {
+  switch (message.op) {
+    case "github":
+      return api.github(githubHandle(text(message.handle, 200)));
+    case "linkedin":
+      return api.linkedin({
+        name: text(message.name, 200),
+        contents: text(message.contents, 240000),
+      });
+    case "resume": {
+      const input = (message.input ?? {}) as Record<string, unknown>;
+      return api.resumeSuggestions(
+        typeof input.document === "string"
+          ? { document: text(input.document, 1_400_000) }
+          : { text: text(input.text, 28000) },
+      );
+    }
+    case "resume-save": {
+      const original = (message.original ?? {}) as Record<string, unknown>;
+      if (original.format !== "text" && original.format !== "docx")
+        throw new Error("That résumé is not valid.");
+      await saveImportedResume(
+        text(message.name, 80),
+        cleanEvidence(message.evidence),
+        {
+          name: text(original.name, 200),
+          data: text(original.data, 1_400_000),
+          format: original.format,
+        },
+      );
+      return null;
+    }
+    case "save": {
+      const contact = cleanContact(
+        (message.contact ?? {}) as Record<string, unknown>,
+      );
+      const evidence = cleanEvidence(message.evidence);
+      await storeProfile({
+        contact,
+        evidence,
+        index: await api.index(evidence),
+      });
+      return null;
+    }
+    case "clear":
+      await storeProfile(undefined);
+      return null;
+    case "draft": {
+      // Unsaved edits may be incomplete, so only their size is checked.
+      const draft = (message.draft ?? {}) as Record<string, unknown>;
+      const contact = (draft.contact ?? {}) as Record<string, unknown>;
+      const profileDraft: ProfileDraft = {
+        contact: {
+          name: text(contact.name ?? "", 120),
+          email: text(contact.email ?? "", 200),
+          phone: text(contact.phone ?? "", 55),
+          location: text(contact.location ?? "", 100),
+          github: text(contact.github ?? "", 500),
+          linkedin: text(contact.linkedin ?? "", 500),
+          website: text(contact.website ?? "", 500),
+        },
+        evidence: cleanEvidence(draft.evidence, true),
+      };
+      await chrome.storage.session.set({ profileDraft });
+      return null;
+    }
+    default:
+      throw new Error("That request is not valid.");
+  }
+}
+
+chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
+  if (message?.type !== "profile" || typeof message.op !== "string") return;
+  const request = message as ProfileRequest;
+  void (async () => {
+    if (request.op === "open") return openProfile(request, sender);
+    if (!(await authorizedProfileTab(sender)))
+      return {
+        error: "This page lost access to your profile. Reload it to continue.",
+        code: "reopen",
+      };
+    return { ok: true, value: await runProfile(request) };
+  })().then(respond, (error: unknown) =>
+    respond({
+      error:
+        error instanceof Error
+          ? error.message
+          : "ApplyTally could not complete the request.",
+    }),
+  );
+  return true;
+});
+
+chrome.tabs.onRemoved.addListener((id) => {
+  void chrome.storage.session.remove(profileTabKey(id));
 });

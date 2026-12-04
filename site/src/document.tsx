@@ -4,6 +4,7 @@ import { Auth } from "./auth.js";
 import { GoogleCallback } from "./google.js";
 import { Home } from "./home.js";
 import { Install, NotFound, Privacy, Terms } from "./information.js";
+import { ProfilePage } from "./profile-page.js";
 import { session } from "./session.js";
 
 const pages = {
@@ -31,6 +32,11 @@ const pages = {
     title: "Account · ApplyTally",
     form: "Form AT-4 · Account",
     file: "account/index.html",
+  },
+  profile: {
+    title: "Profile · ApplyTally",
+    form: "Form AT-8 · Profile",
+    file: "profile/index.html",
   },
   register: {
     title: "Register · ApplyTally",
@@ -76,6 +82,8 @@ function PageContent({ page }: { page: Page }) {
       return <Install />;
     case "account":
       return <Account />;
+    case "profile":
+      return <ProfilePage />;
     case "register":
       return <Auth register />;
     case "login":
@@ -129,6 +137,9 @@ function Masthead({ page }: { page: Page }) {
             hidden={signedIn}
           >
             Register
+          </a>
+          <a href="/profile/" data-signed-in="" hidden={!signedIn}>
+            Profile
           </a>
           <a
             className="stamp-link"
@@ -221,6 +232,7 @@ export function SiteDocument({ page, bundle }: { page: Page; bundle: string }) {
               <a href="/terms/">Terms</a>
               <a href="/install/">Install</a>
               <a href={home ? "#fees" : "/#fees"}>Pricing</a>
+              <a href="/profile/">Profile</a>
               <a href="/account/">Account</a>
             </nav>
           </footer>

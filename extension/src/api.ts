@@ -88,13 +88,16 @@ export const api = {
   async github(handle: string): Promise<Evidence[]> {
     return (await request("/import/github", { handle })).json();
   },
-  async linkedin(file: File): Promise<Evidence[]> {
-    if (file.size > 240000)
+  async linkedin(file: {
+    name: string;
+    contents: string;
+  }): Promise<Evidence[]> {
+    if (file.contents.length > 240000)
       throw new Error("Choose a LinkedIn CSV under 240 KB.");
     return (
       await request("/import/linkedin", {
         filename: file.name,
-        contents: await file.text(),
+        contents: file.contents,
       })
     ).json();
   },

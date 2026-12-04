@@ -159,6 +159,8 @@ export interface ServiceConfig {
   auth: boolean;
   billing: boolean;
   googleClientId?: string;
+  /** A separate OAuth client for the extension, when the server sets one. */
+  googleExtensionClientId?: string;
   siteUrl?: string;
   pricing?: Pricing;
 }

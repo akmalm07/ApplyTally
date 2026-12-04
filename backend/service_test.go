@@ -337,10 +337,10 @@ func TestImportsAndResumeValidation(t *testing.T) {
 
 	csv := "\ufeffCompany Name,Title,Description,Started On,Finished On\nAcme,Engineer,\"First line, with comma\nSecond line\",Jan 2024,\nAcme,Engineer,Duplicate,Jan 2024,\n"
 	positions := decodeTest[[]Evidence](t, post(t, app, "/v1/import/linkedin", map[string]string{"filename": "Positions.csv", "contents": csv}, 200))
-	if len(positions) != 1 || positions[0].Source != "linkedin" || positions[0].Dates != "Jan 2024" || !strings.Contains(positions[0].Detail, "\n") {
+	if len(positions) != 1 || positions[0].Source != "linkedin" || positions[0].Dates != "Jan 2024 – Present" || !strings.Contains(positions[0].Detail, "\n") {
 		t.Fatalf("unexpected LinkedIn import: %+v", positions)
 	}
-	for file, data := range map[string]string{"Connections.csv": "Name\nTest", "Positions.csv": "Title,Company Name\nBad"} {
+	for file, data := range map[string]string{"Connections.csv": "Name\nTest", "Positions.csv": "Title,Company Name\n\"Unclosed quote,Acme\n"} {
 		post(t, app, "/v1/import/linkedin", map[string]string{"filename": file, "contents": data}, 400)
 	}
 	bad := sampleContact
