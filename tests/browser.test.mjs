@@ -746,9 +746,46 @@ test(
     await visible(panel.getByText("$0.00 of $20.00 this month"));
     await panel.getByLabel("Promo code").fill("early");
     await panel.getByRole("button", { name: "Apply" }).click();
-    await visible(status("Code applied. You have 35 free applications left."));
-    await visible(panel.getByText("0 of 35 free applications used"));
+    await visible(
+      status("Code applied. Unlimited free applications unlocked."),
+    );
+    await visible(
+      panel.getByText("Unlimited free applications", { exact: true }),
+    );
     await visible(panel.getByText("EARLY applied."));
+    const accountURL = "http://127.0.0.1:3210/account/";
+    await context.route(accountURL, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: "<!doctype html><title>Fixture account</title>",
+      }),
+    );
+    const [website] = await Promise.all([
+      context.waitForEvent("page"),
+      panel.getByRole("button", { name: "Manage payment" }).click(),
+    ]);
+    await website.waitForURL((url) => url.href.startsWith(accountURL + "#"));
+    const handoffURL = website.url();
+    const receiveSession = () => {
+      const params = new URLSearchParams(location.hash.slice(1));
+      return chrome.runtime.sendMessage(params.get("extension"), {
+        type: "payment-session",
+        nonce: params.get("handoff"),
+      });
+    };
+    const copiedTab = await context.newPage();
+    await copiedTab.goto(handoffURL);
+    assert.equal(await copiedTab.evaluate(receiveSession), null);
+    await copiedTab.close();
+    const webSession = await website.evaluate(receiveSession);
+    assert.equal(webSession?.email, "applicant@example.test");
+    assert.equal(await website.evaluate(receiveSession), null);
+    const account = await fetch(`${fixtureApi}/v1/account`, {
+      headers: { Authorization: `Bearer ${webSession.token}` },
+    });
+    assert.equal(account.status, 200);
+    assert.equal((await account.json()).account.unlimitedAccess, true);
+    await website.close();
     const screenshots = resolve("test-results");
     mkdirSync(screenshots, { recursive: true });
     await panel.screenshot({ path: join(screenshots, "account.png") });

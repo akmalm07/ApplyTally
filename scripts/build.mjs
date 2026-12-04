@@ -22,6 +22,14 @@ const apiBase = (
   process.env.APPLYTALLY_API_BASE ?? "http://127.0.0.1:3210"
 ).replace(/\/+$/, "");
 const api = new URL(apiBase);
+const site = new URL(
+  process.env.APPLYTALLY_SITE_URL ?? "https://applytally.app",
+);
+if (site.protocol !== "https:" || site.username || site.password) {
+  throw new Error(
+    "APPLYTALLY_SITE_URL must be an HTTPS website without credentials.",
+  );
+}
 if (
   api.protocol !== "https:" &&
   !(api.protocol === "http:" && api.hostname === "127.0.0.1")
@@ -46,8 +54,11 @@ execFileSync(
 );
 cpSync(resolve(root, "extension", "static"), output, { recursive: true });
 await build({
-  entryPoints: [resolve(root, "extension", "src", "panel.tsx")],
-  outfile: resolve(output, "panel.js"),
+  entryPoints: {
+    panel: resolve(root, "extension", "src", "panel.tsx"),
+    background: resolve(root, "extension", "src", "background.ts"),
+  },
+  outdir: output,
   bundle: true,
   format: "esm",
   target: "es2023",
@@ -64,6 +75,12 @@ const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 // reach their API origin.
 if (api.hostname !== "127.0.0.1")
   manifest.host_permissions = [`${api.origin}/*`];
+manifest.externally_connectable.matches = [`https://${site.hostname}/*`];
+if (api.hostname === "127.0.0.1" && process.env.APPLYTALLY_STORE_BUILD !== "1")
+  manifest.externally_connectable.matches.push(
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+  );
 // The key pins the extension ID for local builds; the store assigns its own.
 if (process.env.APPLYTALLY_STORE_BUILD === "1") delete manifest.key;
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");

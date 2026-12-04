@@ -1181,6 +1181,17 @@ h1 {
 .ledger-col h2:not(:first-child) {
   margin-top: 40px;
 }
+.promo-code {
+  margin-block-start: 40px;
+}
+.promo-code .form-boxes {
+  max-width: none;
+  margin-block-start: 12px;
+}
+.promo-code .field,
+.promo-code .form-actions {
+  padding: 14px 12px;
+}
 .rule-note {
   margin-top: 12px;
   max-width: 62ch;

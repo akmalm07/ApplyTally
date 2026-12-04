@@ -180,6 +180,7 @@ export interface Account {
   cardBrand?: string;
   cardLast4?: string;
   promo: string;
+  unlimitedAccess?: boolean;
   pricing: Pricing;
 }
 

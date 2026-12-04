@@ -54,7 +54,6 @@ type User struct {
 	// CreditCents is the prepaid balance. Credits are spent before the card.
 	CreditCents  int                   `json:"creditCents"`
 	Applications int                   `json:"applications"`
-	BonusFree    int                   `json:"bonusFree"`
 	Promo        string                `json:"promo"`
 	Allowance    *applicationAllowance `json:"allowance,omitempty"`
 }
@@ -261,11 +260,10 @@ func (a *authService) upsertUser(ctx context.Context, email string, google bool)
 			// Older tombstones have no signup date or application history.
 			// Use their deletion date and preserve usage until the next renewal.
 			created = previous.Deleted
-			allowance = &applicationAllowance{Start: created, Used: previous.Applications,
-				BonusRemaining: legacyBonusRemaining(previous.Applications, previous.BonusFree)}
+			allowance = &applicationAllowance{Start: created, Used: previous.Applications}
 		}
 		user = User{ID: randomID(), Email: email, Google: google, Created: created,
-			Applications: previous.Applications, BonusFree: previous.BonusFree, Promo: previous.Promo,
+			Applications: previous.Applications, Promo: previous.Promo,
 			Allowance: allowance}
 		if err := tx.Set("users", user.ID, user); err != nil {
 			return err
@@ -279,10 +277,13 @@ type sessionClaims struct {
 	User    string `json:"u"`
 	Epoch   int    `json:"e"`
 	Expires int64  `json:"x"`
+	Nonce   string `json:"n,omitempty"`
 }
 
 func (a *authService) issue(user User) string {
-	payload, _ := json.Marshal(sessionClaims{user.ID, user.SessionEpoch, a.now().Add(sessionLifetime).Unix()})
+	payload, _ := json.Marshal(sessionClaims{
+		User: user.ID, Epoch: user.SessionEpoch, Expires: a.now().Add(sessionLifetime).Unix(), Nonce: randomID(),
+	})
 	body := base64.RawURLEncoding.EncodeToString(payload)
 	return "v1." + body + "." + a.sign(body)
 }

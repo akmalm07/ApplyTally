@@ -65,11 +65,11 @@ func TestAccountExportAndDeletion(t *testing.T) {
 
 	// Recreating the account keeps the used allowance and the redeemed promo.
 	again := f.user(t, "leaver@example.test")
-	if again.ID == user.ID || again.Applications != 32 || again.Promo != "EARLY" || again.BonusFree != 5 {
+	if again.ID == user.ID || again.Applications != 32 || again.Promo != "EARLY" {
 		t.Fatalf("recreated account resets allowance: %+v", again)
 	}
 	account, _, err := f.billing.summary(ctx, again.ID)
-	if err != nil || again.Created != user.Created || account.FreeRemaining != 5 {
+	if err != nil || again.Created != user.Created || !account.UnlimitedAccess || account.FreeRemaining != 0 {
 		t.Fatalf("recreated account changed anniversary or restored used slots: %+v %v", account, err)
 	}
 	if _, err := f.billing.redeem(ctx, again.ID, "EARLY"); err != errPromoUsed {

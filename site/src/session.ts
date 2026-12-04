@@ -85,6 +85,7 @@ interface Responses {
   "/v1/auth/email/verify": { token: string; account: Account };
   "/v1/auth/google": { token: string; account: Account };
   "/v1/billing": BillingHistory;
+  "/v1/promo": { account: Account };
   "/v1/billing/credits": { intent: string; clientSecret: string };
   "/v1/billing/card": { intent: string; clientSecret: string };
   "/v1/billing/confirm":

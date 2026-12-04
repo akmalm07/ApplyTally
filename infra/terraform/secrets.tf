@@ -39,10 +39,10 @@ resource "google_secret_manager_secret_iam_member" "session_key" {
   member    = "serviceAccount:${google_service_account.api.email}"
 }
 
-# Promo code: {"code":"LAUNCH","limit":100,"freeApplications":30}.
+# Promo code: {"code":"LAUNCH","limit":100}.
 # "limit" is how many people may redeem it (the first X). The API reads the
 # latest version every minute, so add a new version to change the code or X:
-#   printf '{"code":"LAUNCH","limit":100,"freeApplications":30}' | \
+#   printf '{"code":"LAUNCH","limit":100}' | \
 #     gcloud secrets versions add applytally-promo --data-file=-
 resource "google_secret_manager_secret" "promo" {
   secret_id = "applytally-promo"

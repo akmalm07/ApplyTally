@@ -53,19 +53,19 @@ Build the Chrome Web Store package against the hosted API:
 $env:APPLYTALLY_API_BASE="https://<api-url>"; $env:APPLYTALLY_STORE_BUILD="1"; npm run build
 ```
 
-Add the store's `chrome-extension://<id>` origin to `extension_origins`.
+Add the store's `chrome-extension://<id>` origin to `extension_origins`. For an alternate website host, set `APPLYTALLY_SITE_URL` during the extension build to match the deployed `site_url` so that tab can request its website session.
 
 ## Pricing and the promo code
 
 Pricing defaults are in `backend/billing.go`: 30 free applications per account month from signup, then 5¢ per autofilled job or 15¢ when the résumé was tailored, capped at $20 per calendar month (UTC). You can override them with `APPLYTALLY_FREE_APPLICATIONS`, `APPLYTALLY_AUTOFILL_CENTS`, `APPLYTALLY_TAILORED_CENTS` and `APPLYTALLY_MONTHLY_CAP_CENTS`. Existing accounts backfill from their distinct applications in the active allowance period using the Firestore index on `userId`, `primary` and `created`.
 
-The promo code lives in the `applytally-promo` secret. `limit` is how many people may redeem it, the first X. The API rereads the secret every minute, so no deploy is needed:
+The `applytally-promo` secret sets the code and its redemption limit. The first users to redeem it receive unlimited free autofill and tailored résumés on their accounts. The API rereads the secret every minute.
 
 ```powershell
-'{"code":"LAUNCH","limit":100,"freeApplications":30}' | gcloud secrets versions add applytally-promo --data-file=-
+'{"code":"LAUNCH","limit":100}' | gcloud secrets versions add applytally-promo --data-file=-
 ```
 
-To close the code, add a version with `"limit": 0`. Raising `limit` reopens it for more people. Redemptions are counted in Firestore (`promos/<hash>`), and each account can redeem one code.
+To close the code, add a version with `"limit": 0`. Raising `limit` reopens it for more people. Redemptions are counted in Firestore (`promos/<hash>`), and each account can redeem one code. Changing or closing a code preserves existing redemptions. Older secret versions may still contain `freeApplications`. The API ignores that field.
 
 ## Logo in email inboxes
 

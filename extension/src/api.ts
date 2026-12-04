@@ -156,6 +156,9 @@ export const api = {
   async redeem(code: string): Promise<{ account: Account }> {
     return (await request("/promo", { code })).json();
   },
+  async websiteSession(): Promise<{ token: string; email: string }> {
+    return (await request("/auth/website-session", {})).json();
+  },
   async exportAccount(): Promise<Blob> {
     return (await request("/account/export")).blob();
   },

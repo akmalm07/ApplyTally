@@ -209,14 +209,14 @@ func TestApplicationInputValidation(t *testing.T) {
 }
 
 func TestPromoFirstRedeemersOnly(t *testing.T) {
-	f := newBillingFixture(t, PromoConfig{Code: "Launch-Week", Limit: 2, FreeApplications: 30})
+	f := newBillingFixture(t, PromoConfig{Code: "Launch-Week", Limit: 2})
 	ctx := context.Background()
 	first, second, third := f.user(t, "a@example.test"), f.user(t, "b@example.test"), f.user(t, "c@example.test")
 	if _, err := f.billing.redeem(ctx, first.ID, "nope"); !errors.Is(err, errPromoInvalid) {
 		t.Fatalf("invalid code: %v", err)
 	}
 	account, err := f.billing.redeem(ctx, first.ID, " launch-week ")
-	if err != nil || account.FreeLimit != 60 || account.Promo != "LAUNCH-WEEK" {
+	if err != nil || !account.UnlimitedAccess || account.Promo != "LAUNCH-WEEK" {
 		t.Fatalf("first: %+v %v", account, err)
 	}
 	if _, err := f.billing.redeem(ctx, first.ID, "LAUNCH-WEEK"); !errors.Is(err, errPromoUsed) {
@@ -229,23 +229,51 @@ func TestPromoFirstRedeemersOnly(t *testing.T) {
 		t.Fatalf("third redeemer: %v", err)
 	}
 	// Raising the limit in the secret reopens the code.
-	f.billing.promo = staticPromo{PromoConfig{Code: "LAUNCH-WEEK", Limit: 3, FreeApplications: 30}}
+	f.billing.promo = staticPromo{PromoConfig{Code: "LAUNCH-WEEK", Limit: 3}}
 	if _, err := f.billing.redeem(ctx, third.ID, "LAUNCH-WEEK"); err != nil {
 		t.Fatal(err)
 	}
-	// Bonus applications extend the free tier.
-	for i := 0; i < 60; i++ {
-		if result, err := f.billing.record(ctx, first.ID, job(i, tierAutofill)); err != nil || !result.Free {
-			t.Fatalf("bonus %d: %+v %v", i, result, err)
+}
+
+func TestPromoWaivesFutureChargesAndKeepsExistingBalances(t *testing.T) {
+	ctx := context.Background()
+	f := newBillingFixture(t, PromoConfig{Code: "EARLY", Limit: 1})
+	user := f.user(t, "promo@example.test")
+	f.setUser(t, user.ID, func(u *User) {
+		u.Allowance.Used = 30
+		u.PaymentReady = true
+	})
+	if _, err := f.billing.record(ctx, user.ID, job(1, tierAutofill)); err != nil {
+		t.Fatal(err)
+	}
+	f.setUser(t, user.ID, func(u *User) {
+		u.PaymentReady = false
+		u.PastDue = true
+		u.CreditCents = 500
+	})
+	if _, err := f.billing.redeem(ctx, user.ID, "early"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 75; i++ {
+		result, err := f.billing.record(ctx, user.ID, job(i, tierTailored))
+		if err != nil || !result.Account.UnlimitedAccess || result.ChargedCents != 0 ||
+			result.Account.MonthCents != 5 || result.Account.CreditCents != 500 {
+			t.Fatalf("promo job %d: %+v %v", i, result, err)
 		}
 	}
-	if _, err := f.billing.record(ctx, first.ID, job(60, tierAutofill)); !errors.Is(err, errPaymentRequired) {
-		t.Fatalf("after bonus: %v", err)
+	account, _, err := f.billing.summary(ctx, user.ID)
+	if err != nil || account.Applications != 75 || account.MonthCents != 5 {
+		t.Fatalf("promo changed original ledger charge: %+v %v", account, err)
+	}
+	f.clock.t = f.clock.t.AddDate(0, 1, 0)
+	result, err := f.billing.record(ctx, user.ID, job(76, tierAutofill))
+	if err != nil || !result.Free || result.Account.CreditCents != 500 {
+		t.Fatalf("promo expired on renewal: %+v %v", result, err)
 	}
 }
 
 func TestPromoConcurrentRedemptionsRespectLimit(t *testing.T) {
-	f := newBillingFixture(t, PromoConfig{Code: "FIRST5", Limit: 5, FreeApplications: 10})
+	f := newBillingFixture(t, PromoConfig{Code: "FIRST5", Limit: 5})
 	var wins atomic.Int32
 	var wg sync.WaitGroup
 	for i := 0; i < 40; i++ {
@@ -274,7 +302,7 @@ func TestCachedPromoRefreshesAndSurvivesOutage(t *testing.T) {
 		if fail {
 			return PromoConfig{}, errors.New("unavailable")
 		}
-		return PromoConfig{Code: "X", Limit: limit, FreeApplications: 1}, nil
+		return PromoConfig{Code: "X", Limit: limit}, nil
 	}}
 	got, _ := cache.current(context.Background())
 	limit = 25
@@ -539,7 +567,7 @@ func (s *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func hostedFixture(t *testing.T) (http.Handler, billingFixture, *cloudServices, *fakeStripe, *testIssuer) {
 	t.Helper()
-	f := newBillingFixture(t, PromoConfig{Code: "EARLY", Limit: 1, FreeApplications: 5})
+	f := newBillingFixture(t, PromoConfig{Code: "EARLY", Limit: 1})
 	stripe := &fakeStripe{keys: map[string]int{}}
 	stripeServer := httptest.NewServer(stripe)
 	t.Cleanup(stripeServer.Close)
@@ -608,16 +636,22 @@ func TestHostedAccountFlow(t *testing.T) {
 		t.Fatalf("verify: %d %s", res.Code, res.Body)
 	}
 	token := signed.Token
+	website := hostedCall(handler, "POST", "/v1/auth/website-session", token, `{}`)
+	var websiteSession struct{ Token, Email string }
+	if website.Code != 200 || json.Unmarshal(website.Body.Bytes(), &websiteSession) != nil ||
+		websiteSession.Token == "" || websiteSession.Token == token || websiteSession.Email != "owner@example.test" {
+		t.Fatalf("website session: %d %s", website.Code, website.Body)
+	}
+	if res := hostedCall(handler, "GET", "/v1/account", websiteSession.Token, ""); res.Code != 200 {
+		t.Fatalf("website session cannot load the account: %d", res.Code)
+	}
 	// Daily quota on AI-backed routes (limit 2 in this fixture).
 	for i, want := range []int{400, 400, 429} {
 		if res := hostedCall(handler, "POST", "/v1/index", token, `{"evidence":[]}`); res.Code != want {
 			t.Fatalf("index %d: %d %s", i, res.Code, res.Body)
 		}
 	}
-	if res := hostedCall(handler, "POST", "/v1/promo", token, `{"code":"early"}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"freeLimit":35`) {
-		t.Fatalf("promo: %d %s", res.Code, res.Body)
-	}
-	for i := 0; i < 35; i++ {
+	for i := 0; i < 30; i++ {
 		body, _ := json.Marshal(job(i, tierAutofill))
 		if res := hostedCall(handler, "POST", "/v1/applications", token, string(body)); res.Code != 200 {
 			t.Fatalf("app %d: %d %s", i, res.Code, res.Body)
@@ -655,6 +689,9 @@ func TestHostedAccountFlow(t *testing.T) {
 	}
 	if res := hostedCall(handler, "GET", "/v1/billing", token, ""); res.Code != 200 || !strings.Contains(res.Body.String(), `"cardLast4":"4242"`) {
 		t.Fatalf("billing: %d %s", res.Code, res.Body)
+	}
+	if res := hostedCall(handler, "POST", "/v1/promo", token, `{"code":"early"}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"unlimitedAccess":true`) {
+		t.Fatalf("promo: %d %s", res.Code, res.Body)
 	}
 	if !strings.Contains(strings.Join(stripe.requests, "\n"), "invoice_settings%5Bdefault_payment_method%5D=pm_1") {
 		t.Fatalf("default payment method not set: %v", stripe.requests)

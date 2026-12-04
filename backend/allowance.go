@@ -5,13 +5,9 @@ import (
 	"time"
 )
 
-const legacyFreeApplications = 20
-
 type applicationAllowance struct {
-	Start          int64 `json:"start"`
-	Used           int   `json:"used"`
-	BonusRemaining int   `json:"bonusRemaining"`
-	BonusUsed      int   `json:"bonusUsed"`
+	Start int64 `json:"start"`
+	Used  int   `json:"used"`
 }
 
 // Every renewal uses the original signup day and time in UTC. A shorter
@@ -31,10 +27,6 @@ func allowancePeriod(created int64, now time.Time) (start, next time.Time) {
 		start = anniversary(month)
 	}
 	return start, anniversary(month.AddDate(0, 1, 0))
-}
-
-func legacyBonusRemaining(applications, bonus int) int {
-	return max(0, bonus-max(0, applications-legacyFreeApplications))
 }
 
 // prepareAllowance lazily counts existing jobs from the current period once
@@ -58,16 +50,14 @@ func (b *billingService) prepareAllowance(ctx context.Context, tx Tx, user *User
 			}
 		}
 		user.Allowance = &applicationAllowance{
-			Start:          start.Unix(),
-			Used:           used,
-			BonusRemaining: legacyBonusRemaining(user.Applications, user.BonusFree),
+			Start: start.Unix(),
+			Used:  used,
 		}
 		return next.Unix(), true, nil
 	}
 	if user.Allowance.Start < start.Unix() {
 		user.Allowance.Start = start.Unix()
 		user.Allowance.Used = 0
-		user.Allowance.BonusUsed = 0
 		return next.Unix(), true, nil
 	}
 	return next.Unix(), false, nil
@@ -76,11 +66,6 @@ func (b *billingService) prepareAllowance(ctx context.Context, tx Tx, user *User
 func (a *applicationAllowance) use(base int) bool {
 	if a.Used < base {
 		a.Used++
-		return true
-	}
-	if a.BonusRemaining > 0 {
-		a.BonusRemaining--
-		a.BonusUsed++
 		return true
 	}
 	return false

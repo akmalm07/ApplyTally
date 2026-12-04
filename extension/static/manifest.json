@@ -7,6 +7,10 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyLkAdqV6cpaaD3xvnjv2Juh9cmyTAjqsX//ZFHceMUKfsnYIEhUnAfZsW6G8gU3oUDmLQdpYzAGsukxPj8nMpdwUKcHzn8DLYznII1ob1w+pAia1yXl2IQfIwyO7zk7L/1ZdmvtNExdyR3lkwRxkVnWiAjXjXxBGNidy6UaN/s8rIdYB1/cQAnPi1upi7ux1bBs2KiLqG2sQqFUYKte0STtQSrc/QMjjj1T9vaO2lp4f1I+ilyLNbOjLf8LIML4oG/XY6n1ebX38fRxMKM/nqvS7eftAAXmz6b/XZDeDVf33GJ+DAG0RP5sARG41eH+cYMukTARSvH49a8r3mkFwZwIDAQAB",
   "permissions": ["activeTab", "identity", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "externally_connectable": {
+    "matches": ["https://applytally.app/*"]
+  },
   "icons": {
     "16": "icons/applytally-16.png",
     "32": "icons/applytally-32.png",

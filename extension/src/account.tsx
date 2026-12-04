@@ -51,9 +51,6 @@ export function AccountView({
   const { status } = useActivity();
   const [screen, setScreen] = useState<AccountScreen>();
   const [retry, setRetry] = useState(0);
-  const cache = useRef<
-    { version: number; summary: AccountSummary } | undefined
-  >(undefined);
 
   useEffect(() => {
     if (!active) return;
@@ -79,27 +76,19 @@ export function AccountView({
       }
       if (!(await sessionToken())) {
         if (current) {
-          cache.current = undefined;
           setScreen({ kind: "signin", config });
         }
         return;
       }
       try {
-        const reset = cache.current?.summary.account.freeResetsAt;
-        const summary =
-          cache.current?.version === version &&
-          (!reset || reset * 1000 > Date.now())
-            ? cache.current.summary
-            : await api.account();
+        const summary = await api.account();
         if (current) {
-          cache.current = { version, summary };
           setScreen({ kind: "account", config, summary });
         }
       } catch (error) {
         const signedIn = await sessionToken();
         if (!current) return;
         if (!signedIn) {
-          cache.current = undefined;
           setScreen({ kind: "signin", config });
         }
         status(
@@ -151,7 +140,6 @@ export function AccountView({
             account: result.account,
             applications: result.applications,
           };
-          cache.current = { version, summary };
           setScreen({ kind: "account", config: screen.config, summary });
           status(`Signed in as ${result.account.email}.`);
           onChange(result.account.email);
@@ -166,14 +154,9 @@ export function AccountView({
       siteUrl={screen.config.siteUrl}
       update={(account) => {
         const summary = { ...screen.summary, account };
-        cache.current = { version, summary };
         setScreen({ ...screen, summary });
       }}
-      invalidate={() => {
-        cache.current = undefined;
-      }}
       signedOut={() => {
-        cache.current = undefined;
         setScreen({ kind: "signin", config: screen.config });
         onChange();
       }}
@@ -318,13 +301,11 @@ function AccountSummaryView({
   summary: { account, applications },
   siteUrl,
   update,
-  invalidate,
   signedOut,
 }: {
   summary: AccountSummary;
   siteUrl?: string;
   update: (account: Account) => void;
-  invalidate: () => void;
   signedOut: () => void;
 }) {
   const { perform, status } = useActivity();
@@ -339,7 +320,8 @@ function AccountSummaryView({
     );
   const needsPayment =
     account.pastDue ||
-    (account.freeRemaining === 0 &&
+    (!account.unlimitedAccess &&
+      account.freeRemaining === 0 &&
       !account.paymentReady &&
       account.creditCents < pricing.tailoredCents);
 
@@ -350,7 +332,9 @@ function AccountSummaryView({
       const { account: updated } = await api.redeem(code);
       update(updated);
       status(
-        `Code applied. You have ${updated.freeRemaining} free applications left.`,
+        updated.unlimitedAccess
+          ? "Code applied. Unlimited free applications unlocked."
+          : `Code applied. You have ${updated.freeRemaining} free applications left.`,
       );
     });
   }
@@ -380,13 +364,17 @@ function AccountSummaryView({
       </div>
       <section className="plan">
         <h2>Applications</h2>
-        <MeterRow
-          label={`${freeUsed} of ${account.freeLimit} free applications used`}
-          value={freeUsed}
-          max={account.freeLimit}
-          kind="free"
-        />
-        {!!account.freeResetsAt && (
+        {account.unlimitedAccess ? (
+          <p>Unlimited free applications</p>
+        ) : (
+          <MeterRow
+            label={`${freeUsed} of ${account.freeLimit} free applications used`}
+            value={freeUsed}
+            max={account.freeLimit}
+            kind="free"
+          />
+        )}
+        {!account.unlimitedAccess && !!account.freeResetsAt && (
           <p className="fine">
             Monthly allowance renews{" "}
             {new Date(account.freeResetsAt * 1000).toLocaleString("en-US", {
@@ -403,13 +391,15 @@ function AccountSummaryView({
           max={pricing.monthlyCapCents}
           kind="spend"
         />
-        <p className="fine">
-          After your free applications, each job costs{" "}
-          {money(pricing.autofillCents)} to autofill, or{" "}
-          {money(pricing.tailoredCents)} with a tailored résumé. The same job is
-          never charged twice. Charges stop at {money(pricing.monthlyCapCents)}{" "}
-          a month.
-        </p>
+        {!account.unlimitedAccess && (
+          <p className="fine">
+            After your free applications, each job costs{" "}
+            {money(pricing.autofillCents)} to autofill, or{" "}
+            {money(pricing.tailoredCents)} with a tailored résumé. The same job
+            is never charged twice. Charges stop at{" "}
+            {money(pricing.monthlyCapCents)} a month.
+          </p>
+        )}
       </section>
       <section className="section">
         <h2>Payment</h2>
@@ -420,11 +410,13 @@ function AccountSummaryView({
           </p>
         )}
         <p className="fine">
-          {methods.length
-            ? `Paying with ${methods.join(", then ")}.`
-            : account.freeRemaining > 0
-              ? `Nothing to pay for your ${account.freeRemaining} remaining free applications.`
-              : "Buy credits or add a card for monthly billing to keep applying."}
+          {account.unlimitedAccess
+            ? "Your promo covers future usage. Previous charges are still due."
+            : methods.length
+              ? `Paying with ${methods.join(", then ")}.`
+              : account.freeRemaining > 0
+                ? `Nothing to pay for your ${account.freeRemaining} remaining free applications.`
+                : "Buy credits or add a card for monthly billing to keep applying."}
         </p>
         {siteUrl && (
           <div className="actions">
@@ -435,13 +427,20 @@ function AccountSummaryView({
                 void perform(
                   "Opening your account on the website…",
                   async () => {
-                    invalidate();
-                    await chrome.tabs.create({ url: `${siteUrl}/account/` });
+                    const result = await chrome.runtime.sendMessage({
+                      type: "open-payment",
+                    });
+                    if (!result?.ok)
+                      throw new Error(
+                        result?.error ?? "Could not open the payment page.",
+                      );
                   },
                 );
               }}
             >
-              {methods.length ? "Manage payment" : "Buy credits or add a card"}
+              {methods.length || account.unlimitedAccess
+                ? "Manage payment"
+                : "Buy credits or add a card"}
             </button>
           </div>
         )}

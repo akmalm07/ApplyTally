@@ -163,7 +163,16 @@ test(
           });
           return respond(signedIn);
         case "/v1/billing":
+          assert.equal(
+            request.headers().authorization,
+            "Bearer synthetic-session",
+          );
           return respond(history);
+        case "/v1/promo":
+          if (request.postDataJSON().code !== "EARLY")
+            return respond({ error: "That promo code is not valid." }, 400);
+          Object.assign(account, { promo: "EARLY", unlimitedAccess: true });
+          return respond({ account });
         case "/v1/billing/credits":
           pack = request.postDataJSON().cents;
           return respond({
@@ -312,9 +321,6 @@ test(
       .getByRole("button", { name: "Save card for monthly billing" })
       .click();
     await shown(page.getByText("Visa ···· 4242"));
-    page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "Remove card" }).click();
-    await shown(page.getByText("Card removed."));
     await page.getByRole("button", { name: "Log out" }).click();
     await shown(
       page
@@ -328,6 +334,49 @@ test(
     await page.getByRole("link", { name: "Back to Log in" }).click();
     await page.getByRole("button", { name: "Continue with Google" }).click();
     await shown(page.getByText("30 of 30"));
+    const promo = page.getByRole("textbox", { name: "Enter promo code" });
+    await promo.fill("INVALID");
+    await page.getByRole("button", { name: "Apply code" }).click();
+    await shown(page.getByText("That promo code is not valid."));
+    await promo.fill("EARLY");
+    await page.getByRole("button", { name: "Apply code" }).click();
+    await shown(page.getByText("Unlimited free access is active."));
+    assert.equal(await page.locator("[data-credits]").innerText(), "$5.00");
+    assert.equal(await page.locator("[data-pay]").count(), 0);
+    page.once("dialog", (dialog) => dialog.accept());
+    await page.getByRole("button", { name: "Remove card" }).click();
+    await shown(page.getByText("Card removed."));
+    await page.reload();
+    await shown(page.getByText("Unlimited free access is active."));
+    await page.getByRole("button", { name: "Log out" }).click();
+    await page.waitForURL(origin + "/");
+    const handoff = "12345678-1234-4abc-8def-123456789012";
+    await context.addInitScript(
+      ({ handoff }) => {
+        window.chrome ??= {};
+        window.chrome.runtime = {
+          async sendMessage(extension, message) {
+            if (
+              extension !== "a".repeat(32) ||
+              message.type !== "payment-session" ||
+              message.nonce !== handoff
+            ) {
+              return null;
+            }
+            return {
+              token: "synthetic-session",
+              email: "applicant@fixture.test",
+            };
+          },
+        };
+      },
+      { handoff },
+    );
+    await page.goto(
+      origin + "/account/#extension=" + "a".repeat(32) + "&handoff=" + handoff,
+    );
+    await shown(page.getByText("Unlimited free access is active."));
+    assert.equal(page.url(), origin + "/account/");
     assert.deepEqual(pageErrors, []);
   },
 );

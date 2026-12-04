@@ -28,7 +28,7 @@ func TestHostedBrowserFixture(t *testing.T) {
 	now := func() time.Time { return time.Now().Add(time.Duration(offset.Load()) * time.Second) }
 	cloud := &cloudServices{
 		auth:              &authService{store: store, key: []byte("synthetic-signing-key-0123456789abcdef"), mailer: mail, now: now},
-		billing:           &billingService{store: store, pricing: defaultPricing, promo: staticPromo{PromoConfig{Code: "EARLY", Limit: 1, FreeApplications: 5}}, now: now},
+		billing:           &billingService{store: store, pricing: defaultPricing, promo: staticPromo{PromoConfig{Code: "EARLY", Limit: 1}}, now: now},
 		stripe:            stripeClient{client: stripe.Client(), base: stripe.URL, key: "sk_test_synthetic", webhookSecret: "whsec_synthetic", now: now},
 		scheduler:         &googleVerifier{client: http.DefaultClient, certsURL: "http://127.0.0.1:9/", now: now},
 		publicURL:         "http://127.0.0.1:3210",

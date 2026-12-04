@@ -128,6 +128,7 @@ func (c *cloudServices) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/auth/email/start", c.emailStart)
 	mux.HandleFunc("POST /v1/auth/email/verify", c.emailVerify)
 	mux.HandleFunc("POST /v1/auth/google", c.googleSignIn)
+	mux.HandleFunc("POST /v1/auth/website-session", c.requireUser(c.websiteSession))
 	mux.HandleFunc("POST /v1/auth/signout", c.requireUser(c.signOut))
 	mux.HandleFunc("GET /v1/account", c.requireUser(c.account))
 	mux.HandleFunc("GET /v1/account/export", c.requireUser(c.exportAccount))
@@ -141,6 +142,16 @@ func (c *cloudServices) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/billing/confirm", c.requireUser(c.confirmIntent))
 	mux.HandleFunc("POST /v1/billing/webhook", c.webhook)
 	mux.HandleFunc("POST /internal/billing/close", c.closeMonth)
+}
+
+func (c *cloudServices) websiteSession(w http.ResponseWriter, r *http.Request) {
+	// The server's origin allowlist has already checked the extension ID.
+	if !strings.HasPrefix(r.Header.Get("Origin"), "chrome-extension://") {
+		writeError(w, http.StatusForbidden, errors.New("Open the website from the ApplyTally extension."))
+		return
+	}
+	user, _ := currentUser(r)
+	writeJSON(w, http.StatusOK, map[string]string{"token": c.auth.issue(user), "email": user.Email})
 }
 
 func (s *server) configHandler(w http.ResponseWriter, r *http.Request) {

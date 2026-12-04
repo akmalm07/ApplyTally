@@ -12,6 +12,7 @@ import {
   billingConfig,
   clearSession,
   money,
+  saveSession,
   session,
   type BillingConfig,
   type BillingHistory,
@@ -28,6 +29,35 @@ function errorMessage(error: unknown) {
   return error instanceof Error
     ? error.message
     : "Something went wrong. Try again.";
+}
+
+async function signInFromExtension(): Promise<boolean> {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const nonce = params.get("handoff");
+  if (!nonce) return false;
+  const extension = params.get("extension") ?? "";
+  window.history.replaceState(null, "", location.pathname + location.search);
+  const error = new Error(
+    "Could not sign in from the extension. Open payment settings from ApplyTally again.",
+  );
+  if (
+    !/^[a-p]{32}$/.test(extension) ||
+    !/^[a-f0-9-]{36}$/.test(nonce) ||
+    typeof chrome === "undefined" ||
+    !chrome.runtime?.sendMessage
+  )
+    throw error;
+  const credentials = await chrome.runtime
+    .sendMessage(extension, { type: "payment-session", nonce })
+    .catch(() => null);
+  if (
+    typeof credentials?.token !== "string" ||
+    typeof credentials?.email !== "string"
+  )
+    throw error;
+  saveSession(credentials.token, credentials.email);
+  location.replace(location.pathname + location.search);
+  return true;
 }
 
 export function Account() {
@@ -47,6 +77,10 @@ export function Account() {
   const elements = useRef<StripeElements | undefined>(undefined);
   const latestPack = useRef(pack);
   const paying = useRef(false);
+  const redeeming = useRef(false);
+  const [promoBusy, setPromoBusy] = useState(false);
+  const account = history?.account;
+  const showPayment = !account?.unlimitedAccess || !!account.pastDue;
 
   const say = useCallback(
     (message: string, error = false) => setStatus({ message, error }),
@@ -88,12 +122,14 @@ export function Account() {
   );
 
   useEffect(() => {
-    if (!session()) {
-      login();
-      return;
-    }
     let current = true;
     async function start() {
+      if (await signInFromExtension()) return;
+      if (!session()) {
+        login();
+        return;
+      }
+      if (!current) return;
       const [result, billing] = await Promise.all([
         api("/v1/config"),
         api("/v1/billing"),
@@ -115,7 +151,10 @@ export function Account() {
         window.history.replaceState(null, "", "/account/");
         await confirm(returned, billing.account.creditCents).catch(fail);
       }
-      if (options.stripePublishableKey) {
+      if (
+        options.stripePublishableKey &&
+        (!billing.account.unlimitedAccess || billing.account.pastDue)
+      ) {
         const instance = await loadStripe(options.stripePublishableKey);
         if (current) setStripe(instance);
       }
@@ -135,7 +174,7 @@ export function Account() {
   // Mount a deferred Payment Element. Card data goes directly to Stripe.
   // Creating an intent happens only on submit, after Stripe validates the form.
   useEffect(() => {
-    if (!stripe || !config || !paymentSlot.current) return;
+    if (!showPayment || !stripe || !config || !paymentSlot.current) return;
     try {
       const shared = {
         currency: "usd",
@@ -166,7 +205,7 @@ export function Account() {
       setReady(false);
       fail(error);
     }
-  }, [stripe, config, mode, paymentRevision, fail]);
+  }, [stripe, config, mode, paymentRevision, fail, showPayment]);
 
   function selectMode(next: Mode) {
     if (paying.current || next === mode) return;
@@ -185,7 +224,14 @@ export function Account() {
   function pay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const group = elements.current;
-    if (paying.current || !group || !stripe) return;
+    if (
+      paying.current ||
+      redeeming.current ||
+      !showPayment ||
+      !group ||
+      !stripe
+    )
+      return;
     paying.current = true;
     setWorking(true);
     setPayError("");
@@ -230,7 +276,43 @@ export function Account() {
     })();
   }
 
-  const account = history?.account;
+  function redeemPromo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (redeeming.current || paying.current) return;
+    const code = String(
+      new FormData(event.currentTarget).get("promo") ?? "",
+    ).trim();
+    if (!code || code.length > 64) return;
+    redeeming.current = true;
+    setPromoBusy(true);
+    void api("/v1/promo", { method: "POST", body: { code } })
+      .then(({ account }) => {
+        setHistory(
+          (current) =>
+            current && {
+              ...current,
+              account: {
+                ...current.account,
+                promo: account.promo,
+                unlimitedAccess: account.unlimitedAccess,
+                freeLimit: account.freeLimit,
+                freeRemaining: account.freeRemaining,
+              },
+            },
+        );
+        say(
+          account.unlimitedAccess
+            ? "Code applied. Unlimited free applications unlocked."
+            : `Code applied. You have ${account.freeRemaining} free applications left.`,
+        );
+      })
+      .catch(fail)
+      .finally(() => {
+        redeeming.current = false;
+        setPromoBusy(false);
+      });
+  }
+
   const missingKey = config && !config.stripePublishableKey;
   const payLabel = working
     ? mode === "credits"
@@ -291,9 +373,11 @@ export function Account() {
             <div>
               <dt>Free applications left</dt>
               <dd data-free="">
-                {account
-                  ? `${account.freeRemaining} of ${account.freeLimit}`
-                  : "—"}
+                {account?.unlimitedAccess
+                  ? "Unlimited"
+                  : account
+                    ? `${account.freeRemaining} of ${account.freeLimit}`
+                    : "—"}
               </dd>
             </div>
             <div>
@@ -321,7 +405,7 @@ export function Account() {
               </dd>
             </div>
           </dl>
-          {!!account?.freeResetsAt && (
+          {!account?.unlimitedAccess && !!account?.freeResetsAt && (
             <p className="fine">
               Monthly allowance renews{" "}
               {new Date(account.freeResetsAt * 1000).toLocaleString("en-US", {
@@ -333,9 +417,15 @@ export function Account() {
             </p>
           )}
           <p className="fine rule-note">
-            Credits are spent first. With a card saved, anything past your
-            credits goes on one bill at the end of the month. Either way,
-            charges stop at $20.00 a month.
+            {account?.unlimitedAccess ? (
+              "Your promo covers future autofill and tailored résumés. Previous charges are still due."
+            ) : (
+              <>
+                Credits are spent first. With a card saved, anything past your
+                credits goes on one bill at the end of the month. Either way,
+                charges stop at $20.00 a month.
+              </>
+            )}
           </p>
           <p className="past-due" data-past-due="" hidden={!account?.pastDue}>
             Your last monthly bill was not paid. Save a new card to retry it, or
@@ -363,80 +453,122 @@ export function Account() {
           >
             Remove card
           </button>
+          {account && (
+            <section className="promo-code" aria-labelledby="promo-heading">
+              <h2 id="promo-heading">Promo code</h2>
+              {account.promo ? (
+                <p className="fine">
+                  {account.unlimitedAccess
+                    ? "Unlimited free access is active."
+                    : "Promo code applied."}
+                </p>
+              ) : (
+                <form
+                  className="form-boxes"
+                  aria-busy={promoBusy || undefined}
+                  onSubmit={redeemPromo}
+                >
+                  <label className="field wide">
+                    <span className="label">Enter promo code</span>
+                    <input
+                      className="entry-input"
+                      name="promo"
+                      maxLength={64}
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                      required
+                    />
+                  </label>
+                  <div className="form-actions">
+                    <button
+                      className="ink-button"
+                      type="submit"
+                      disabled={promoBusy || working}
+                    >
+                      {promoBusy ? "Applying…" : "Apply code"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          )}
           <PaymentHistory history={history} />
         </div>
-        <form className="office pay" data-pay="" noValidate onSubmit={pay}>
-          <h2>How do you want to pay?</h2>
-          <fieldset className="choice" disabled={working}>
-            <legend className="visually-hidden">Payment method</legend>
-            <label className="option">
-              <input
-                type="radio"
-                name="mode"
-                value="credits"
-                checked={mode === "credits"}
-                onChange={() => selectMode("credits")}
-              />
-              <span>
-                <strong>Prepaid credits</strong>Pay once, spend as you apply. No
-                card kept on file.
-              </span>
-            </label>
-            <label className="option">
-              <input
-                type="radio"
-                name="mode"
-                value="monthly"
-                checked={mode === "monthly"}
-                onChange={() => selectMode("monthly")}
-              />
-              <span>
-                <strong>Monthly bill</strong>Save a card. You are billed once a
-                month for what you used.
-              </span>
-            </label>
-          </fieldset>
-          <fieldset
-            className="packs"
-            data-packs=""
-            hidden={mode !== "credits"}
-            disabled={working}
-          >
-            <legend className="label">Credit pack</legend>
-            {config?.creditPacks.map((cents) => (
-              <label className="pack" key={cents}>
+        {showPayment && (
+          <form className="office pay" data-pay="" noValidate onSubmit={pay}>
+            <h2>How do you want to pay?</h2>
+            <fieldset className="choice" disabled={working}>
+              <legend className="visually-hidden">Payment method</legend>
+              <label className="option">
                 <input
                   type="radio"
-                  name="pack"
-                  value={cents}
-                  checked={pack === cents}
-                  onChange={() => selectPack(cents)}
+                  name="mode"
+                  value="credits"
+                  checked={mode === "credits"}
+                  onChange={() => selectMode("credits")}
                 />
-                <strong>{money(cents)}</strong>
-                <span>{`${Math.floor(cents / config.pricing.autofillCents)} autofills or ${Math.floor(cents / config.pricing.tailoredCents)} tailored`}</span>
+                <span>
+                  <strong>Prepaid credits</strong>Pay once, spend as you apply.
+                  No card kept on file.
+                </span>
               </label>
-            ))}
-          </fieldset>
-          <div
-            className="payment-element"
-            data-payment-element=""
-            ref={paymentSlot}
-          ></div>
-          <p className="pay-error" data-pay-error="" role="alert">
-            {payError}
-          </p>
-          <button
-            className="stamp pay-button"
-            type="submit"
-            data-pay-button=""
-            disabled={!ready || working}
-          >
-            {payLabel}
-          </button>
-          <p className="office-note" data-pay-note="">
-            {payNote}
-          </p>
-        </form>
+              <label className="option">
+                <input
+                  type="radio"
+                  name="mode"
+                  value="monthly"
+                  checked={mode === "monthly"}
+                  onChange={() => selectMode("monthly")}
+                />
+                <span>
+                  <strong>Monthly bill</strong>Save a card. You are billed once
+                  a month for what you used.
+                </span>
+              </label>
+            </fieldset>
+            <fieldset
+              className="packs"
+              data-packs=""
+              hidden={mode !== "credits"}
+              disabled={working}
+            >
+              <legend className="label">Credit pack</legend>
+              {config?.creditPacks.map((cents) => (
+                <label className="pack" key={cents}>
+                  <input
+                    type="radio"
+                    name="pack"
+                    value={cents}
+                    checked={pack === cents}
+                    onChange={() => selectPack(cents)}
+                  />
+                  <strong>{money(cents)}</strong>
+                  <span>{`${Math.floor(cents / config.pricing.autofillCents)} autofills or ${Math.floor(cents / config.pricing.tailoredCents)} tailored`}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div
+              className="payment-element"
+              data-payment-element=""
+              ref={paymentSlot}
+            ></div>
+            <p className="pay-error" data-pay-error="" role="alert">
+              {payError}
+            </p>
+            <button
+              className="stamp pay-button"
+              type="submit"
+              data-pay-button=""
+              disabled={!ready || working || promoBusy}
+            >
+              {payLabel}
+            </button>
+            <p className="office-note" data-pay-note="">
+              {payNote}
+            </p>
+          </form>
+        )}
       </div>
     </section>
   );

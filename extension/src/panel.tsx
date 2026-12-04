@@ -104,6 +104,8 @@ function Panel() {
       setAccountVersion((count) => count + 1);
       if (result.duplicate)
         return "This job is already counted. No new charge.";
+      if (result.account.unlimitedAccess)
+        return "Covered by your promo. No charge.";
       if (result.free)
         return `Free application. ${result.account.freeRemaining} free left.`;
       return result.chargedCents

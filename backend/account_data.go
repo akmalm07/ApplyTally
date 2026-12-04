@@ -13,7 +13,6 @@ import (
 // allowance or allow a promo code twice. It holds no email address.
 type tombstone struct {
 	Applications int                   `json:"applications"`
-	BonusFree    int                   `json:"bonusFree"`
 	Promo        string                `json:"promo"`
 	Deleted      int64                 `json:"deleted"`
 	Created      int64                 `json:"created,omitempty"`
@@ -163,8 +162,8 @@ func (c *cloudServices) removeAccount(ctx context.Context, user User) error {
 			promo = previous.Promo
 		}
 		if err := tx.Set("tombstones", emailKey, tombstone{
-			Applications: max(current.Applications, previous.Applications), BonusFree: max(current.BonusFree, previous.BonusFree),
-			Promo: promo, Deleted: c.auth.now().Unix(), Created: current.Created, Allowance: current.Allowance,
+			Applications: max(current.Applications, previous.Applications),
+			Promo:        promo, Deleted: c.auth.now().Unix(), Created: current.Created, Allowance: current.Allowance,
 		}); err != nil {
 			return err
 		}

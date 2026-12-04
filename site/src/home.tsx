@@ -46,9 +46,9 @@ export function Home() {
           <p className="office-note">
             Your 30 free applications renew each month on your signup date. To
             keep applying after those, buy prepaid credits or save a card on
-            your <a href="/account/">account page</a>. Have a promo code? Enter
-            it under Account in the extension. Each code is limited to its first
-            redeemers.
+            your <a href="/account/">account page</a>. Promo codes unlock
+            unlimited free applications. Redeem one on the account page or in
+            the extension. Each code is limited to its first redeemers.
           </p>
         </aside>
       </section>

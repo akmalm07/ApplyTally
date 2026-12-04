@@ -111,6 +111,7 @@ type Account struct {
 	CardBrand        string  `json:"cardBrand,omitempty"`
 	CardLast4        string  `json:"cardLast4,omitempty"`
 	Promo            string  `json:"promo"`
+	UnlimitedAccess  bool    `json:"unlimitedAccess"`
 	Pricing          Pricing `json:"pricing"`
 }
 
@@ -252,13 +253,15 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 				return nil
 			}
 		} else {
-			app.Free = user.Allowance.use(b.pricing.FreeApplications)
+			app.Free = user.Promo != "" || user.Allowance.use(b.pricing.FreeApplications)
 			user.Applications++
 		}
 		price := b.pricing.cents(input.Tier)
 		delta := price - previous
 		charge := 0
-		if !app.Free {
+		// A promo also covers an upgrade to a previously paid job. Keep the
+		// original charge on that application and on its existing bill.
+		if !app.Free && user.Promo == "" {
 			charge = min(delta, max(0, b.pricing.MonthlyCapCents-usage.Cents-usage.CreditCents))
 		}
 		// Prepaid credits are spent first; otherwise the charge goes on the
@@ -313,12 +316,12 @@ func (b *billingService) account(user User, usage MonthUsage, month string, free
 	allowance := user.Allowance
 	return Account{
 		Email: user.Email, Google: user.Google, Applications: user.Applications,
-		FreeLimit:     base + allowance.BonusUsed + allowance.BonusRemaining,
-		FreeRemaining: max(0, base-allowance.Used) + allowance.BonusRemaining,
+		FreeLimit:     base,
+		FreeRemaining: max(0, base-allowance.Used),
 		FreeResetsAt:  freeResetsAt,
 		Month:         month, MonthCents: usage.Cents + usage.CreditCents, MonthCreditCents: usage.CreditCents, MonthCount: usage.Count,
 		PaymentReady: user.PaymentReady, PastDue: user.PastDue, CreditCents: user.CreditCents,
-		CardBrand: user.CardBrand, CardLast4: user.CardLast4, Promo: user.Promo, Pricing: b.pricing,
+		CardBrand: user.CardBrand, CardLast4: user.CardLast4, Promo: user.Promo, UnlimitedAccess: user.Promo != "", Pricing: b.pricing,
 	}
 }
 
@@ -363,12 +366,11 @@ func (b *billingService) summary(ctx context.Context, userID string) (Account, [
 	return account, apps, err
 }
 
-// Promo codes are limited to the first N redeemers. The code, N, and the
-// reward come from a cloud secret so they can change without a deploy.
+// Promo codes grant unlimited free usage to their first N redeemers.
+// The code and its limit come from a cloud secret.
 type PromoConfig struct {
-	Code             string `json:"code"`
-	Limit            int    `json:"limit"`
-	FreeApplications int    `json:"freeApplications"`
+	Code  string `json:"code"`
+	Limit int    `json:"limit"`
 }
 
 type promoSource interface {
@@ -393,7 +395,7 @@ func (b *billingService) redeem(ctx context.Context, userID, code string) (Accou
 		return Account{}, errors.New("Promo codes are unavailable right now. Try again later.")
 	}
 	expected := strings.ToUpper(strings.TrimSpace(config.Code))
-	if expected == "" || config.Limit <= 0 || config.FreeApplications <= 0 ||
+	if expected == "" || config.Limit <= 0 ||
 		subtle.ConstantTimeCompare([]byte(expected), []byte(code)) != 1 {
 		return Account{}, errPromoInvalid
 	}
@@ -427,8 +429,6 @@ func (b *billingService) redeem(ctx context.Context, userID, code string) (Accou
 		}
 		counter.Redeemed++
 		user.Promo = expected
-		user.BonusFree += config.FreeApplications
-		user.Allowance.BonusRemaining += config.FreeApplications
 		if err := tx.Set("promos", counterID, counter); err != nil {
 			return err
 		}

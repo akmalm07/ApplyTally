@@ -30,7 +30,7 @@ func TestHostedDevServer(t *testing.T) {
 	t.Cleanup(stripe.Close)
 	now := time.Now
 	client := &http.Client{Timeout: 25 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	promo := PromoConfig{Code: envOr("APPLYTALLY_DEV_PROMO", "EARLY"), Limit: envInt("APPLYTALLY_DEV_PROMO_LIMIT", 2), FreeApplications: 5}
+	promo := PromoConfig{Code: envOr("APPLYTALLY_DEV_PROMO", "EARLY"), Limit: envInt("APPLYTALLY_DEV_PROMO_LIMIT", 2)}
 	// With Stripe keys in .env the website's embedded payments run against
 	// that Stripe account, test or live; otherwise a synthetic Stripe stands
 	// in. With live keys, payments made here charge real cards.
