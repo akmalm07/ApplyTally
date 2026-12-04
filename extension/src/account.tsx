@@ -398,8 +398,9 @@ function AccountSummaryView({
             After your free applications, each job costs{" "}
             {money(pricing.autofillCents)} to autofill, or{" "}
             {money(pricing.tailoredCents)} with a tailored résumé. The same job
-            is never charged twice. Charges stop at{" "}
-            {money(pricing.monthlyCapCents)} a month.
+            is never charged twice. You spend at most{" "}
+            {money(pricing.monthlyCapCents)} a month, credits included. Past
+            that, applications are free until the 1st.
           </p>
         )}
       </section>

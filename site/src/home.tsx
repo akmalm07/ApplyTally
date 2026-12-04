@@ -175,8 +175,8 @@ export function Home() {
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row">Monthly maximum</th>
-                <td>Charges stop for the rest of the calendar month</td>
+                <th scope="row">Monthly spending limit</th>
+                <td>Credits and card together. Past it, free until the 1st</td>
                 <td className="num">$20.00</td>
               </tr>
             </tfoot>
@@ -185,10 +185,10 @@ export function Home() {
           <FeeEstimator />
         </div>
         <p className="fine fees-note">
-          Pay with prepaid credits, which are spent first and never expire, or
-          save a card and get one bill a month for what you used. Payments run
-          through Stripe in a form on your ApplyTally account page. Every
-          counted job is listed under Account in the extension.
+          Pay with prepaid credits, which are spent first, never expire and are
+          non-refundable, or save a card and get one bill a month for what you
+          used. Payments run through Stripe in a form on your ApplyTally account
+          page. Every counted job is listed under Account in the extension.
         </p>
       </section>
 

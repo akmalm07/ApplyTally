@@ -111,8 +111,8 @@ func TestMonthEndReminders(t *testing.T) {
 	}
 	last := f.mail.emails()[len(f.mail.emails())-1].Notice
 	text := last.text()
-	if !strings.HasPrefix(last.Lede, "Tomorrow") || !strings.Contains(text, "Monthly ceiling: $20.00") ||
-		!strings.Contains(text, "Paid with credits: $0.50") || !strings.Contains(text, "never charged more than $20.00") {
+	if !strings.HasPrefix(last.Lede, "Tomorrow") || !strings.Contains(text, "Monthly spending limit: $20.00") ||
+		!strings.Contains(text, "Paid with credits: $0.50") || !strings.Contains(text, "never spend more than $20.00 a month, credits included") {
 		t.Fatalf("reminder body: %s", text)
 	}
 }
