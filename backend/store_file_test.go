@@ -122,3 +122,24 @@ func TestInternalMonthlyClose(t *testing.T) {
 		t.Fatalf("month not invoiced exactly once: %+v %v", usage, stripe.requests)
 	}
 }
+
+func TestInternalScheduleSendsReminders(t *testing.T) {
+	_, f, cloud, _, _ := hostedFixture(t)
+	ctx := context.Background()
+	user := f.user(t, "self-hosted@example.test")
+	f.setUser(t, user.ID, func(u *User) { u.PaymentReady, u.CardBrand, u.CardLast4 = true, "visa", "4242" })
+	f.setUsage(t, user.ID, func(u *MonthUsage) { u.Cents, u.Count = 120, 24 })
+	now := f.clock.t.UTC()
+	billDate := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, time.UTC)
+	morning := billDate.AddDate(0, 0, -2).Add(9 * time.Hour)
+	afternoon := billDate.AddDate(0, 0, -2).Add(16 * time.Hour)
+	cloud.remindIfDue(ctx, morning)
+	if got := emailsTo(f.mail, "self-hosted@example.test", "so far"); got != 0 {
+		t.Fatalf("reminded before 16:00: %d", got)
+	}
+	cloud.remindIfDue(ctx, afternoon)
+	cloud.remindIfDue(ctx, afternoon.Add(time.Hour))
+	if got := emailsTo(f.mail, "self-hosted@example.test", "$1.20 so far"); got != 1 {
+		t.Fatalf("hourly runs sent %d reminders, want 1", got)
+	}
+}

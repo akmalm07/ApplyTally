@@ -3,7 +3,7 @@ import { Account } from "./account.js";
 import { Auth } from "./auth.js";
 import { GoogleCallback } from "./google.js";
 import { Home } from "./home.js";
-import { Install, NotFound, Privacy } from "./information.js";
+import { Install, NotFound, Privacy, Terms } from "./information.js";
 import { session } from "./session.js";
 
 const pages = {
@@ -16,6 +16,11 @@ const pages = {
     title: "Data notice · ApplyTally",
     form: "Form AT-2 · Data notice",
     file: "privacy/index.html",
+  },
+  terms: {
+    title: "Terms of service · ApplyTally",
+    form: "Form AT-7 · Terms of service",
+    file: "terms/index.html",
   },
   install: {
     title: "Add to Chrome · ApplyTally",
@@ -65,6 +70,8 @@ function PageContent({ page }: { page: Page }) {
       return <Home />;
     case "privacy":
       return <Privacy />;
+    case "terms":
+      return <Terms />;
     case "install":
       return <Install />;
     case "account":
@@ -153,9 +160,10 @@ export function SiteDocument({ page, bundle }: { page: Page; bundle: string }) {
           />
         )}
         <meta name="theme-color" content="#1c2a6b" />
-        {page !== "home" && page !== "privacy" && page !== "install" && (
-          <meta name="robots" content="noindex" />
-        )}
+        {page !== "home" &&
+          page !== "privacy" &&
+          page !== "terms" &&
+          page !== "install" && <meta name="robots" content="noindex" />}
         {google && <meta name="referrer" content="no-referrer" />}
         <link rel="icon" href="/mark.svg" type="image/svg+xml" />
         {!google && (
@@ -210,6 +218,7 @@ export function SiteDocument({ page, bundle }: { page: Page; bundle: string }) {
             <p>ApplyTally · Form AT-1</p>
             <nav aria-label="Footer">
               <a href="/privacy/">Privacy</a>
+              <a href="/terms/">Terms</a>
               <a href="/install/">Install</a>
               <a href={home ? "#fees" : "/#fees"}>Pricing</a>
               <a href="/account/">Account</a>

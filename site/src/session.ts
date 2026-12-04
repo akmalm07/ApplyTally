@@ -91,6 +91,7 @@ interface Responses {
   "/v1/billing/confirm":
     BillingHistory | { status: "processing"; message: string };
   "/v1/billing/card/remove": BillingHistory;
+  "/v1/billing/priority": BillingHistory;
 }
 
 /** Calls the API; a 401 clears the session so the page can ask to log in. */

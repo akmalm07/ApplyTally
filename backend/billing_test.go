@@ -32,6 +32,20 @@ func (c *clock) now() time.Time { return c.t }
 type captureMailer struct {
 	mu    sync.Mutex
 	codes map[string]string
+	sent  []Email
+}
+
+func (m *captureMailer) send(_ context.Context, email Email) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sent = append(m.sent, email)
+	return nil
+}
+
+func (m *captureMailer) emails() []Email {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return append([]Email(nil), m.sent...)
 }
 
 func (m *captureMailer) sendCode(_ context.Context, email, code string) error {

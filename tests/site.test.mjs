@@ -312,6 +312,11 @@ test(
     await page.locator('[name="pack"][value="500"]').check();
     await shown(page.locator("[data-payment-element][data-updated]"));
     await page.getByRole("button", { name: "Pay $5.00" }).click();
+    // A receipt confirms the payment; closing it returns to the account.
+    const paid = page.getByRole("dialog", { name: "Payment received" });
+    await shown(paid.getByText("$5.00 in credits is on your account"));
+    await paid.getByRole("button", { name: "Back to account" }).click();
+    await page.locator("dialog.receipt").waitFor({ state: "detached" });
     await shown(page.getByText("Added $5.00 in credits."));
     assert.equal(pack, 500);
     await shown(page.getByRole("row", { name: /Prepaid credits.*\$5.00/ }));
@@ -320,7 +325,18 @@ test(
     await page
       .getByRole("button", { name: "Save card for monthly billing" })
       .click();
-    await shown(page.getByText("Visa ···· 4242"));
+    const saved = page.getByRole("dialog", { name: "Card saved" });
+    await shown(saved.getByText("Visa ···· 4242"));
+    await page.keyboard.press("Escape");
+    await page.locator("dialog.receipt").waitFor({ state: "detached" });
+    await shown(page.locator("[data-card]").getByText("Visa ···· 4242"));
+    // With credits and a card, the account chooses which pays first.
+    const payFirst = page.getByRole("group", { name: "Pay first with" });
+    await shown(payFirst);
+    assert.equal(
+      await payFirst.getByRole("radio", { name: /Credits/ }).isChecked(),
+      true,
+    );
     await page.getByRole("button", { name: "Log out" }).click();
     await shown(
       page

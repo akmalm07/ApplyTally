@@ -8,6 +8,7 @@ The hosted stack is serverless and scales to zero:
 | Accounts, applications, usage, promo counter | Firestore (native mode, PITR on, TTL on codes and quotas) |
 | Provider keys, session key, promo code | Secret Manager |
 | Monthly invoicing | Cloud Scheduler → `POST /internal/billing/close` with a Google-signed OIDC token |
+| Bill reminders | Cloud Scheduler daily at 16:00 UTC → `POST /internal/billing/remind`; emails go out on the two days before the 1st |
 | Website (`site/`) | Firebase Hosting |
 | Payments | Stripe Payment Element embedded on the website (cards, Google Pay, Apple Pay), PaymentIntents for credits, SetupIntents and monthly invoices |
 | Sign-in codes | Telnyx Email API |

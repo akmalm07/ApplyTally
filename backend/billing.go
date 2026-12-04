@@ -102,17 +102,20 @@ type Account struct {
 	FreeResetsAt  int64  `json:"freeResetsAt"`
 	Month         string `json:"month"`
 	// MonthCents is everything charged this month, from credits and card.
-	MonthCents       int     `json:"monthCents"`
-	MonthCreditCents int     `json:"monthCreditCents"`
-	MonthCount       int     `json:"monthCount"`
-	PaymentReady     bool    `json:"paymentReady"`
-	PastDue          bool    `json:"pastDue"`
-	CreditCents      int     `json:"creditCents"`
-	CardBrand        string  `json:"cardBrand,omitempty"`
-	CardLast4        string  `json:"cardLast4,omitempty"`
-	Promo            string  `json:"promo"`
-	UnlimitedAccess  bool    `json:"unlimitedAccess"`
-	Pricing          Pricing `json:"pricing"`
+	MonthCents       int    `json:"monthCents"`
+	MonthCreditCents int    `json:"monthCreditCents"`
+	MonthCount       int    `json:"monthCount"`
+	PaymentReady     bool   `json:"paymentReady"`
+	PastDue          bool   `json:"pastDue"`
+	CreditCents      int    `json:"creditCents"`
+	CardBrand        string `json:"cardBrand,omitempty"`
+	CardLast4        string `json:"cardLast4,omitempty"`
+	// PayFirst is "credits" or "card": which one a charge uses when the
+	// account has both.
+	PayFirst        string  `json:"payFirst"`
+	Promo           string  `json:"promo"`
+	UnlimitedAccess bool    `json:"unlimitedAccess"`
+	Pricing         Pricing `json:"pricing"`
 }
 
 type billingService struct {
@@ -264,11 +267,13 @@ func (b *billingService) record(ctx context.Context, userID string, input Applic
 		if !app.Free && user.Promo == "" {
 			charge = min(delta, max(0, b.pricing.MonthlyCapCents-usage.Cents-usage.CreditCents))
 		}
-		// Prepaid credits are spent first; otherwise the charge goes on the
-		// monthly bill for the saved card.
+		// Prepaid credits are spent first unless the account chose its card
+		// first; otherwise the charge goes on the monthly bill for the card.
 		paidWith := ""
 		switch {
 		case charge == 0:
+		case user.PayFirst == "card" && user.PaymentReady && !user.PastDue:
+			paidWith = "card"
 		case user.CreditCents >= charge:
 			paidWith = "credits"
 		case user.PastDue:
@@ -321,7 +326,7 @@ func (b *billingService) account(user User, usage MonthUsage, month string, free
 		FreeResetsAt:  freeResetsAt,
 		Month:         month, MonthCents: usage.Cents + usage.CreditCents, MonthCreditCents: usage.CreditCents, MonthCount: usage.Count,
 		PaymentReady: user.PaymentReady, PastDue: user.PastDue, CreditCents: user.CreditCents,
-		CardBrand: user.CardBrand, CardLast4: user.CardLast4, Promo: user.Promo, UnlimitedAccess: user.Promo != "", Pricing: b.pricing,
+		CardBrand: user.CardBrand, CardLast4: user.CardLast4, PayFirst: payFirst(user), Promo: user.Promo, UnlimitedAccess: user.Promo != "", Pricing: b.pricing,
 	}
 }
 
@@ -472,3 +477,10 @@ func (c *cachedPromo) current(ctx context.Context) (PromoConfig, error) {
 type staticPromo struct{ config PromoConfig }
 
 func (s staticPromo) current(context.Context) (PromoConfig, error) { return s.config, nil }
+
+func payFirst(user User) string {
+	if user.PayFirst == "card" {
+		return "card"
+	}
+	return "credits"
+}

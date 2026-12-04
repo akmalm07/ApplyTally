@@ -98,7 +98,9 @@ export function Privacy() {
           </li>
           <li>
             <strong>Telnyx</strong>
-            {" sends your sign-in code email. "}
+            {
+              " sends your sign-in code email and payment emails: receipts, paid monthly bills, and reminders of the month's bill so far. "
+            }
             <strong>Google</strong> confirms your identity if you choose
             Continue with Google. <strong>Stripe</strong> processes payments.
           </li>
@@ -142,6 +144,131 @@ export function NotFound() {
         <a className="stamp" href="/">
           Back to ApplyTally
         </a>
+      </article>
+    </>
+  );
+}
+
+export function Terms() {
+  return (
+    <>
+      <article className="doc">
+        <h1>Terms of service</h1>
+        <p className="fine">Effective December 4, 2026.</p>
+        <p>
+          These terms cover the ApplyTally Chrome extension, this website and
+          the hosted service behind them. By creating an account or paying, you
+          agree to them. The <a href="/privacy/">data notice</a> explains what
+          is kept and where.
+        </p>
+
+        <h2>What ApplyTally does</h2>
+        <p>
+          ApplyTally reads a job posting you open, checks it against the profile
+          you keep in your browser, can tailor a résumé, and proposes values for
+          the application form. Nothing is written into a form until you approve
+          it, box by box. ApplyTally does not submit applications for you.
+        </p>
+
+        <h2>Your responsibilities</h2>
+        <ul>
+          <li>
+            Review every proposed value and every tailored résumé before you use
+            it. Suggestions can be wrong; what you submit is your statement.
+          </li>
+          <li>
+            Keep your profile truthful. Do not use ApplyTally to misrepresent
+            your experience, qualifications or identity.
+          </li>
+          <li>
+            Follow the terms of the job sites you use. Do not use ApplyTally to
+            send applications in bulk or without reading the posting.
+          </li>
+          <li>
+            Keep access to your email and Google account secure; whoever can
+            sign in to them can use your ApplyTally account.
+          </li>
+        </ul>
+
+        <h2>Prices</h2>
+        <ul>
+          <li>
+            Each account gets 30 free applications a month, counted from the
+            signup date.
+          </li>
+          <li>
+            After that, an autofilled application costs 5¢ and one with a
+            tailored résumé costs 15¢. Tailoring a job you already autofilled
+            costs the 10¢ difference. Returning to the same job costs nothing.
+          </li>
+          <li>
+            Charges stop at $20.00 per calendar month, from credits and card
+            together. After that ceiling you keep applying for the rest of the
+            month at no charge.
+          </li>
+          <li>
+            A promo code, when offered, works as described where you redeem it.
+          </li>
+        </ul>
+        <p>
+          Prices can change. A change applies only to applications counted after
+          it is announced on this website and emailed to account holders at
+          least 14 days in advance.
+        </p>
+
+        <h2>Paying</h2>
+        <p>
+          You can buy prepaid credits, save a card for monthly billing, or both.
+          Payments are processed by Stripe under its own terms; ApplyTally never
+          receives your card number.
+        </p>
+        <ul>
+          <li>
+            <strong>Credits</strong> do not expire and have no cash value. With
+            a card also saved, you choose on your account page whether credits
+            or the card pay first.
+          </li>
+          <li>
+            <strong>Monthly billing</strong> charges your saved card on the 1st
+            of each month for the previous month&rsquo;s card charges. You get
+            an email two days and one day before with the amount so far, and a
+            receipt when the bill is paid.
+          </li>
+          <li>
+            If a monthly bill fails, card charges pause until a new card is
+            saved; credits keep working. A card can be removed once its last
+            bill is paid.
+          </li>
+          <li>
+            If a charge looks wrong, tell us within 60 days. Charges made in
+            error are refunded.
+          </li>
+        </ul>
+
+        <h2>Your account</h2>
+        <p>
+          You can download your data or delete your account at any time from the
+          extension. Deleting it stops future charges; a month already used is
+          still billed. We may suspend an account that breaks these terms,
+          abuses the service or does not pay, and we will tell you why by email.
+        </p>
+
+        <h2>The service</h2>
+        <p>
+          ApplyTally is provided as it is. We work to keep it available and
+          accurate, but we do not promise that it is error-free, that every
+          application form is supported, or that using it leads to an interview
+          or a job. To the extent the law allows, our total liability to you is
+          limited to what you paid ApplyTally in the 12 months before the claim.
+        </p>
+
+        <h2>Changes to these terms</h2>
+        <p>
+          We will post any change here with a new effective date and email
+          account holders at least 14 days before a change that affects them
+          takes effect. Continuing to use ApplyTally after that means you accept
+          the new terms.
+        </p>
       </article>
     </>
   );

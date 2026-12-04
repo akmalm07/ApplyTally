@@ -62,7 +62,7 @@ Visitors' addresses come from the host server's `X-Forwarded-For`, so rate limit
 
 **Data.** The API keeps everything in the `applytally_data` volume: `snapshot.json` plus `journal.jsonl`. Each change is written to the journal and synced to disk before the API answers, and on every start the journal is folded into a new snapshot. Run exactly one `api` container against the volume. Take backups regularly; the volume is the only copy of accounts, usage and purchases.
 
-**Monthly invoices.** On the 1st of each month from 06:00 UTC, and hourly until the 3rd, the API invoices the previous month's card usage. Invoiced months are skipped, so restarts and retries do not bill twice. The Cloud Scheduler endpoint `/internal/` is blocked at nginx.
+**Monthly invoices.** On the 1st of each month from 06:00 UTC, and hourly until the 3rd, the API invoices the previous month's card usage. Invoiced months are skipped, so restarts and retries do not bill twice. On the two days before the 1st, from 16:00 UTC, it also emails each account with card charges its bill so far; each reminder is sent once. Receipts for credit purchases and paid monthly bills go out as they happen, through Telnyx. The Cloud Scheduler endpoints under `/internal/` are blocked at nginx.
 
 **Paths.** `/v1/` goes to the API and everything else is the website; the two share no paths. API responses keep their own headers, without the website's Content-Security-Policy or caching.
 

@@ -151,7 +151,7 @@ func TestHostedDevServer(t *testing.T) {
 	}
 }
 
-// teeMailer captures the code and also delivers it.
+// teeMailer captures codes and emails and also delivers them.
 type teeMailer struct {
 	capture *captureMailer
 	deliver mailer
@@ -160,4 +160,9 @@ type teeMailer struct {
 func (m teeMailer) sendCode(ctx context.Context, email, code string) error {
 	_ = m.capture.sendCode(ctx, email, code)
 	return m.deliver.sendCode(ctx, email, code)
+}
+
+func (m teeMailer) send(ctx context.Context, email Email) error {
+	_ = m.capture.send(ctx, email)
+	return m.deliver.send(ctx, email)
 }

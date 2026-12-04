@@ -52,7 +52,10 @@ type User struct {
 	CardBrand     string `json:"cardBrand,omitempty"`
 	CardLast4     string `json:"cardLast4,omitempty"`
 	// CreditCents is the prepaid balance. Credits are spent before the card.
-	CreditCents  int                   `json:"creditCents"`
+	CreditCents int `json:"creditCents"`
+	// PayFirst is "card" when the account asks for its saved card to be
+	// charged before its credits; empty means credits first.
+	PayFirst     string                `json:"payFirst,omitempty"`
 	Applications int                   `json:"applications"`
 	Promo        string                `json:"promo"`
 	Allowance    *applicationAllowance `json:"allowance,omitempty"`
@@ -331,9 +334,10 @@ func (a *authService) signOutEverywhere(ctx context.Context, userID string) erro
 	})
 }
 
-// mailer delivers sign-in codes.
+// mailer delivers sign-in codes and payment emails.
 type mailer interface {
 	sendCode(ctx context.Context, email, code string) error
+	send(ctx context.Context, email Email) error
 }
 
 type telnyxMailer struct {
@@ -373,13 +377,35 @@ func (m telnyxMailer) sendCode(ctx context.Context, email, code string) error {
 	if err := codeEmailHTML.Execute(&html, struct{ Logo, Code string }{m.logoURL, code}); err != nil {
 		return err
 	}
+	text := "Your ApplyTally sign-in code is " + code + ".\n\nIt expires in 10 minutes. If you did not request it, ignore this email.\n"
+	if err := m.post(ctx, email, code+" is your ApplyTally sign-in code", text, html.String(), "applytally-login"); err != nil {
+		return errors.New("Could not send the sign-in email. Try again.")
+	}
+	return nil
+}
+
+func (m telnyxMailer) send(ctx context.Context, email Email) error {
+	if m.key == "" || m.from == "" {
+		return errors.New("email is not configured")
+	}
+	var html bytes.Buffer
+	if err := noticeHTML.Execute(&html, struct {
+		Logo   string
+		Notice Notice
+	}{m.logoURL, email.Notice}); err != nil {
+		return err
+	}
+	return m.post(ctx, email.To, email.Subject, email.Notice.text(), html.String(), email.Tag)
+}
+
+func (m telnyxMailer) post(ctx context.Context, to, subject, text, html, tag string) error {
 	body, _ := json.Marshal(map[string]any{
-		"html_body": html.String(),
+		"html_body": html,
 		"from":      m.from,
-		"to":        []string{email},
-		"subject":   code + " is your ApplyTally sign-in code",
-		"text_body": "Your ApplyTally sign-in code is " + code + ".\n\nIt expires in 10 minutes. If you did not request it, ignore this email.\n",
-		"tags":      []string{"applytally-login"},
+		"to":        []string{to},
+		"subject":   subject,
+		"text_body": text,
+		"tags":      []string{tag},
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.endpoint, bytes.NewReader(body))
 	if err != nil {
@@ -391,7 +417,7 @@ func (m telnyxMailer) sendCode(ctx context.Context, email, code string) error {
 	res, err := m.client.Do(req)
 	if err != nil {
 		log.Printf("telnyx email: %v", err)
-		return errors.New("Could not send the sign-in email. Try again.")
+		return errors.New("could not reach the email service")
 	}
 	defer res.Body.Close()
 	reply, _ := io.ReadAll(io.LimitReader(res.Body, 65536))
@@ -402,7 +428,7 @@ func (m telnyxMailer) sendCode(ctx context.Context, email, code string) error {
 		}
 		_ = json.Unmarshal(reply, &failure)
 		log.Printf("telnyx email: HTTP %d %+v", res.StatusCode, failure.Errors)
-		return errors.New("Could not send the sign-in email. Try again.")
+		return fmt.Errorf("the email service refused the message (HTTP %d)", res.StatusCode)
 	}
 	return nil
 }
@@ -412,6 +438,11 @@ type logMailer struct{ logf func(string, ...any) }
 
 func (m logMailer) sendCode(_ context.Context, email, code string) error {
 	m.logf("development sign-in code for %s: %s", email, code)
+	return nil
+}
+
+func (m logMailer) send(_ context.Context, email Email) error {
+	m.logf("development email to %s: %s", email.To, email.Subject)
 	return nil
 }
 

@@ -4,7 +4,31 @@
     {
       "name": "site",
       "runtimeExecutable": "npx",
-      "runtimeArgs": ["--yes", "http-server@14", "site", "-p", "4173", "-c-1", "--cors", "--silent"],
+      "runtimeArgs": [
+        "--yes",
+        "http-server@14",
+        "site",
+        "-p",
+        "4173",
+        "-c-1",
+        "--cors",
+        "--silent"
+      ],
+      "port": 4173
+    },
+    {
+      "name": "site-built",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "--yes",
+        "http-server@14",
+        "dist/site",
+        "-p",
+        "4173",
+        "-c-1",
+        "--cors",
+        "--silent"
+      ],
       "port": 4173
     }
   ]

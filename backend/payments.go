@@ -176,7 +176,9 @@ func (c *cloudServices) applyCredits(ctx context.Context, id, expectUser string)
 	default:
 		return requestError{"That payment did not complete."}
 	}
-	return c.auth.store.Tx(ctx, func(tx Tx) error {
+	var credited User
+	err = c.auth.store.Tx(ctx, func(tx Tx) error {
+		credited = User{}
 		var purchase Purchase
 		done, err := tx.Get("payments", id, &purchase)
 		if err != nil || done {
@@ -194,8 +196,17 @@ func (c *cloudServices) applyCredits(ctx context.Context, id, expectUser string)
 		if err := tx.Set("payments", id, Purchase{UserID: userID, IntentID: id, Cents: cents, Created: c.auth.now().Unix()}); err != nil {
 			return err
 		}
-		return tx.Set("users", userID, user)
+		if err := tx.Set("users", userID, user); err != nil {
+			return err
+		}
+		credited = user
+		return nil
 	})
+	// Only the call that applied the purchase sends the receipt.
+	if err == nil && credited.ID != "" {
+		c.notify(ctx, "receipt:"+id, c.creditsReceipt(credited, cents, id))
+	}
+	return err
 }
 
 // applyCard makes a succeeded SetupIntent's card the account's monthly
@@ -303,6 +314,41 @@ func (c *cloudServices) removeCard(w http.ResponseWriter, r *http.Request) {
 	history, err := c.billingHistory(r.Context(), user.ID)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, errors.New("Card removed. Reload to see it."))
+		return
+	}
+	writeJSON(w, http.StatusOK, history)
+}
+
+// setPayFirst chooses whether charges use credits or the saved card first
+// when the account has both. Either way the other one covers what the first
+// cannot, and the monthly ceiling applies to both together.
+func (c *cloudServices) setPayFirst(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+	var input struct{ PayFirst string }
+	if !decode(w, r, &input, 256) {
+		return
+	}
+	if input.PayFirst != "credits" && input.PayFirst != "card" {
+		writeError(w, http.StatusBadRequest, errors.New("Choose credits or card."))
+		return
+	}
+	if err := c.auth.store.Tx(r.Context(), func(tx Tx) error {
+		var current User
+		if _, err := tx.Get("users", user.ID, &current); err != nil {
+			return err
+		}
+		current.PayFirst = ""
+		if input.PayFirst == "card" {
+			current.PayFirst = "card"
+		}
+		return tx.Set("users", user.ID, current)
+	}); err != nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("Could not save your choice. Try again."))
+		return
+	}
+	history, err := c.billingHistory(r.Context(), user.ID)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("Saved. Reload to see it."))
 		return
 	}
 	writeJSON(w, http.StatusOK, history)
