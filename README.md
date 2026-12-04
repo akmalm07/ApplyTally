@@ -53,3 +53,5 @@ Autofill is bound to the active tab, URL, document, and reviewed controls. It le
 - `npm run package` builds the Chrome Web Store upload; see [docs/publishing.md](docs/publishing.md). Firefox and Safari targets live on the `firefox` branch.
 
 Provider references are [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [OpenAI embeddings](https://platform.openai.com/docs/api-reference/embeddings), [TypeSafe's Jev API](https://api.typesafe.ai/redoc), and [GitHub public repositories](https://docs.github.com/en/rest/repos/repos#list-repositories-for-a-user).
+
+To run ApplyTally on your own server with Docker Compose and nginx, see [docs/self-hosting.md](docs/self-hosting.md) on the `deployment/server` branch.

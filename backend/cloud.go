@@ -399,14 +399,34 @@ func (c *cloudServices) closeMonth(w http.ResponseWriter, r *http.Request) {
 	}
 	month := r.URL.Query().Get("month")
 	if month == "" {
-		month = monthOf(time.Now().UTC().AddDate(0, 0, -time.Now().UTC().Day()))
+		month = previousMonth(time.Now())
 	}
 	if _, err := time.Parse("2006-01", month); err != nil {
 		writeError(w, http.StatusBadRequest, errors.New("Invalid month."))
 		return
 	}
+	invoiced, failed, err := c.invoiceMonth(r.Context(), month)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("Could not list usage."))
+		return
+	}
+	status := http.StatusOK
+	if failed > 0 {
+		status = http.StatusInternalServerError
+	}
+	writeJSON(w, status, map[string]any{"month": month, "invoiced": invoiced, "failed": failed})
+}
+
+func previousMonth(now time.Time) string {
+	now = now.UTC()
+	return monthOf(now.AddDate(0, 0, -now.Day()))
+}
+
+// invoiceMonth invoices every account's capped card usage for month. Months
+// already invoiced are skipped, so running it again is safe.
+func (c *cloudServices) invoiceMonth(ctx context.Context, month string) (invoiced, failed int, err error) {
 	var pending []MonthUsage
-	err = c.auth.store.Query(r.Context(), Query{Collection: "usage", Equal: map[string]any{"month": month, "invoiced": false}}, func(_ string, data []byte) error {
+	err = c.auth.store.Query(ctx, Query{Collection: "usage", Equal: map[string]any{"month": month, "invoiced": false}}, func(_ string, data []byte) error {
 		var usage MonthUsage
 		if err := json.Unmarshal(data, &usage); err != nil {
 			return err
@@ -417,13 +437,11 @@ func (c *cloudServices) closeMonth(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, errors.New("Could not list usage."))
-		return
+		return 0, 0, err
 	}
-	invoiced, failed := 0, 0
 	for _, usage := range pending {
 		var user User
-		_ = c.auth.store.Tx(r.Context(), func(tx Tx) error { _, err := tx.Get("users", usage.UserID, &user); return err })
+		_ = c.auth.store.Tx(ctx, func(tx Tx) error { _, err := tx.Get("users", usage.UserID, &user); return err })
 		if user.StripeCustomer == "" {
 			user.StripeCustomer = usage.StripeCustomer
 		}
@@ -431,12 +449,12 @@ func (c *cloudServices) closeMonth(w http.ResponseWriter, r *http.Request) {
 			failed++
 			continue
 		}
-		invoiceID, err := c.stripe.invoiceMonth(r.Context(), user.StripeCustomer, usage)
+		invoiceID, err := c.stripe.invoiceMonth(ctx, user.StripeCustomer, usage)
 		if err != nil {
 			failed++
 			continue
 		}
-		_ = c.auth.store.Tx(r.Context(), func(tx Tx) error {
+		_ = c.auth.store.Tx(ctx, func(tx Tx) error {
 			var current MonthUsage
 			if _, err := tx.Get("usage", usage.UserID+"_"+month, &current); err != nil {
 				return err
@@ -447,11 +465,62 @@ func (c *cloudServices) closeMonth(w http.ResponseWriter, r *http.Request) {
 		invoiced++
 	}
 	log.Printf("billing close %s: invoiced=%d failed=%d", month, invoiced, failed)
-	status := http.StatusOK
-	if failed > 0 {
-		status = http.StatusInternalServerError
+	return invoiced, failed, nil
+}
+
+// runMonthlyClose replaces Cloud Scheduler on a self-hosted server: on the
+// first three days of each month, at startup and then every hour from 06:00
+// UTC, it invoices the previous month. Invoiced months are skipped, so the
+// later runs only retry accounts that failed.
+func (c *cloudServices) runMonthlyClose(ctx context.Context, now func() time.Time) {
+	attempted := map[string]bool{}
+	c.closeIfDue(ctx, now(), attempted)
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			c.closeIfDue(ctx, now(), attempted)
+		}
 	}
-	writeJSON(w, status, map[string]any{"month": month, "invoiced": invoiced, "failed": failed})
+}
+
+// closeIfDue invoices the previous month when now is inside the closing
+// window and this hour has not been tried yet.
+func (c *cloudServices) closeIfDue(ctx context.Context, now time.Time, attempted map[string]bool) {
+	now = now.UTC()
+	if now.Day() > 3 || (now.Day() == 1 && now.Hour() < 6) {
+		return
+	}
+	slot := now.Format("2006-01-02T15")
+	if attempted[slot] {
+		return
+	}
+	attempted[slot] = true
+	if _, _, err := c.invoiceMonth(ctx, previousMonth(now)); err != nil {
+		log.Printf("billing close: %v", err)
+	}
+}
+
+// filePromoLoader reads the promo JSON ({"code":"...","limit":N}) from a
+// file, so editing the file changes the code and its limit within a minute.
+func filePromoLoader(path string) func(context.Context) (PromoConfig, error) {
+	return func(context.Context) (PromoConfig, error) {
+		data, err := os.ReadFile(path)
+		if errors.Is(err, os.ErrNotExist) {
+			return PromoConfig{}, nil // no file: no promo code
+		}
+		if err != nil {
+			return PromoConfig{}, err
+		}
+		var config PromoConfig
+		if err := json.Unmarshal(data, &config); err != nil {
+			return PromoConfig{}, errors.New("promo file is not valid JSON")
+		}
+		return config, nil
+	}
 }
 
 // secretPromoLoader reads the promo JSON from the latest Secret Manager
@@ -480,7 +549,13 @@ func envInt(key string, fallback int) int {
 }
 
 func newCloudServices(ctx context.Context, client *http.Client) (*cloudServices, Store, error) {
-	required := []string{"GOOGLE_CLOUD_PROJECT", "SESSION_SIGNING_KEY", "APPLYTALLY_PUBLIC_URL", "APPLYTALLY_SITE_URL"}
+	// APPLYTALLY_DATA_DIR selects the self-hosted file store; otherwise the
+	// service uses Firestore in GOOGLE_CLOUD_PROJECT.
+	dataDir := os.Getenv("APPLYTALLY_DATA_DIR")
+	required := []string{"SESSION_SIGNING_KEY", "APPLYTALLY_PUBLIC_URL", "APPLYTALLY_SITE_URL"}
+	if dataDir == "" {
+		required = append(required, "GOOGLE_CLOUD_PROJECT")
+	}
 	for _, key := range required {
 		if os.Getenv(key) == "" {
 			return nil, nil, errors.New("missing required setting " + key)
@@ -489,9 +564,19 @@ func newCloudServices(ctx context.Context, client *http.Client) (*cloudServices,
 	if len(os.Getenv("SESSION_SIGNING_KEY")) < 32 {
 		return nil, nil, errors.New("SESSION_SIGNING_KEY must be at least 32 characters")
 	}
-	store, err := newFirestoreStore(ctx, os.Getenv("GOOGLE_CLOUD_PROJECT"), envOr("FIRESTORE_DATABASE", "(default)"))
-	if err != nil {
-		return nil, nil, err
+	var store Store
+	if dataDir != "" {
+		files, err := newFileStore(dataDir)
+		if err != nil {
+			return nil, nil, err
+		}
+		store = files
+	} else {
+		firestore, err := newFirestoreStore(ctx, os.Getenv("GOOGLE_CLOUD_PROJECT"), envOr("FIRESTORE_DATABASE", "(default)"))
+		if err != nil {
+			return nil, nil, err
+		}
+		store = firestore
 	}
 	now := time.Now
 	google := &googleVerifier{client: client, certsURL: "https://www.googleapis.com/oauth2/v3/certs", now: now}
@@ -502,6 +587,8 @@ func newCloudServices(ctx context.Context, client *http.Client) (*cloudServices,
 			return nil, nil, err
 		}
 		promo = &cachedPromo{load: secretPromoLoader(secrets, name), ttl: time.Minute, now: now}
+	} else if path := os.Getenv("PROMO_FILE"); path != "" {
+		promo = &cachedPromo{load: filePromoLoader(path), ttl: time.Minute, now: now}
 	}
 	pricing := Pricing{
 		FreeApplications: envInt("APPLYTALLY_FREE_APPLICATIONS", defaultPricing.FreeApplications),

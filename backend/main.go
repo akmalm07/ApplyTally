@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -28,6 +30,11 @@ type server struct {
 }
 
 func main() {
+	// "applytally healthcheck" lets a container check the server without a
+	// shell or curl in the image.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck("http://127.0.0.1:" + envOr("PORT", "8080") + "/healthz"))
+	}
 	loadEnv(".env")
 	client := &http.Client{
 		Timeout:       25 * time.Second,
@@ -37,10 +44,19 @@ func main() {
 	github := gitHubImporter{base: "https://api.github.com", client: client}
 	listen := address
 	var app http.Handler
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	var store Store
 	if os.Getenv("APPLYTALLY_MODE") == "cloud" {
-		cloud, _, err := newCloudServices(context.Background(), client)
+		cloud, opened, err := newCloudServices(ctx, client)
 		if err != nil {
 			log.Fatalf("hosted configuration: %v", err)
+		}
+		store = opened
+		// On a self-hosted server the monthly invoices run in-process
+		// instead of from Cloud Scheduler.
+		if os.Getenv("APPLYTALLY_BILLING_SCHEDULE") == "internal" {
+			go cloud.runMonthlyClose(ctx, time.Now)
 		}
 		origins := strings.Split(os.Getenv("APPLYTALLY_ALLOWED_ORIGINS"), ",")
 		app = newHostedServer(models, github, origins, cloud)
@@ -48,12 +64,28 @@ func main() {
 	} else {
 		app = newServer(models, github, extensionOrigin)
 	}
-	log.Printf("ApplyTally listening on %s", listen)
-	log.Fatal((&http.Server{
+	server := &http.Server{
 		Addr: listen, Handler: app, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 85 * time.Second, IdleTimeout: 60 * time.Second,
 		MaxHeaderBytes: 8192,
-	}).ListenAndServe())
+	}
+	go func() {
+		<-ctx.Done()
+		// Let requests in flight finish before the store closes.
+		shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		_ = server.Shutdown(shutdown)
+	}()
+	log.Printf("ApplyTally listening on %s", listen)
+	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	if closer, ok := store.(interface{ Close() error }); ok {
+		if err := closer.Close(); err != nil {
+			log.Printf("store close: %v", err)
+		}
+	}
+	log.Print("ApplyTally stopped")
 }
 
 func newRemoteModels(client *http.Client) remoteModels {
@@ -83,7 +115,8 @@ func loadEnv(path string) {
 		case "OPENAI_API_KEY", "OPENAI_CHAT_MODEL", "OPENAI_EMBEDDING_MODEL", "JEV_API_KEY", "JEV_MODEL",
 			"APPLYTALLY_MODE", "GOOGLE_CLOUD_PROJECT", "FIRESTORE_DATABASE", "SESSION_SIGNING_KEY", "APPLYTALLY_PUBLIC_URL",
 			"APPLYTALLY_SITE_URL", "APPLYTALLY_ALLOWED_ORIGINS", "GOOGLE_CLIENT_ID", "TELNYX_API_KEY", "TELNYX_FROM",
-			"STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "STRIPE_WEBHOOK_SECRET", "PROMO_SECRET", "SCHEDULER_SERVICE_ACCOUNT":
+			"STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "STRIPE_WEBHOOK_SECRET", "PROMO_SECRET", "SCHEDULER_SERVICE_ACCOUNT",
+			"APPLYTALLY_DATA_DIR", "PROMO_FILE", "APPLYTALLY_BILLING_SCHEDULE":
 			if _, existing := os.LookupEnv(key); ok && !existing {
 				if err := os.Setenv(key, strings.Trim(strings.TrimSpace(val), "\"'")); err != nil {
 					log.Fatal("invalid server environment value")
@@ -377,4 +410,17 @@ func (s *server) resume(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", resumeMIME)
 	w.Header().Set("Content-Disposition", "attachment; filename=applytally-resume.docx")
 	_, _ = w.Write(data)
+}
+
+func healthcheck(target string) int {
+	client := &http.Client{Timeout: 3 * time.Second}
+	res, err := client.Get(target)
+	if err != nil {
+		return 1
+	}
+	res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
 }

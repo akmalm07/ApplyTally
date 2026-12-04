@@ -13,3 +13,4 @@ infra/terraform/terraform.tfvars
 .impeccable/mocks/
 .impeccable/review/
 .impeccable/build/
+deploy/config/promo.json

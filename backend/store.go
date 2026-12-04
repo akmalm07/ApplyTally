@@ -39,6 +39,9 @@ var errReadAfterWrite = errors.New("store: read after write in transaction")
 type memoryStore struct {
 	mu   sync.Mutex
 	data map[string]map[string][]byte
+	// persist, when set, makes a transaction's writes durable before they are
+	// applied; an error aborts the transaction. It runs under mu.
+	persist func(writes map[string]map[string][]byte) error
 }
 
 func newMemoryStore() *memoryStore {
@@ -61,7 +64,17 @@ func (s *memoryStore) Tx(ctx context.Context, work func(Tx) error) error {
 	if err := work(tx); err != nil {
 		return err
 	}
-	for collection, docs := range tx.writes {
+	if s.persist != nil && len(tx.writes) > 0 {
+		if err := s.persist(tx.writes); err != nil {
+			return err
+		}
+	}
+	s.apply(tx.writes)
+	return nil
+}
+
+func (s *memoryStore) apply(writes map[string]map[string][]byte) {
+	for collection, docs := range writes {
 		if s.data[collection] == nil {
 			s.data[collection] = map[string][]byte{}
 		}
@@ -73,7 +86,6 @@ func (s *memoryStore) Tx(ctx context.Context, work func(Tx) error) error {
 			}
 		}
 	}
-	return nil
 }
 
 func (t *memoryTx) Get(collection, id string, target any) (bool, error) {
