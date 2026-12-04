@@ -27,6 +27,21 @@ docker compose logs -f certbot  # wait for "Successfully received certificate"
 
 Until the certificate is issued, nginx serves a temporary self-signed one, so browsers warn for a minute or two. nginx switches to the real certificate within five minutes of certbot getting it, without a restart. To try the setup without using up Let's Encrypt's rate limits, set `LETSENCRYPT_STAGING=1` first, then delete the `applytally_letsencrypt` volume and set it back to `0`.
 
+## A server that already runs nginx, Apache or Caddy
+
+If another web server already owns ports 80 and 443 (for other sites), `web` cannot start: Docker reports `failed to set up container networking`. Let that server keep the ports and HTTPS, and forward applytally.com to this stack:
+
+1. In `deploy/.env` add:
+   ```
+   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+   PROXY_PORT=8090
+   ```
+   `web` then listens only on `127.0.0.1:8090`, and certbot does not run.
+2. `docker compose up -d --build`
+3. Copy [host-nginx/applytally.conf](../deploy/host-nginx/applytally.conf) to `/etc/nginx/sites-available/`, link it into `sites-enabled`, run `nginx -t && systemctl reload nginx`, then `certbot --nginx -d applytally.com` for HTTPS. For Apache or Caddy, proxy the domain to `http://127.0.0.1:8090` and pass `X-Forwarded-For` and `X-Forwarded-Proto`.
+
+Visitors' addresses come from the host server's `X-Forwarded-For`, so rate limits and the API still see each visitor rather than the host.
+
 ## After the first start
 
 - **Stripe:** add a webhook endpoint at `https://<SITE_DOMAIN>/v1/billing/webhook` with `payment_intent.succeeded`, `setup_intent.succeeded`, `invoice.paid` and `invoice.payment_failed`, put its signing secret in `STRIPE_WEBHOOK_SECRET`, run `npm run stripe:setup -- --live --domain=<SITE_DOMAIN>` once, then `docker compose up -d`.
@@ -55,4 +70,4 @@ Until the certificate is issued, nginx serves a temporary self-signed one, so br
 
 ## Verified
 
-On 2026-12-04 the stack was built and run with synthetic settings and a self-signed certificate. On 2026-12-04 the single-domain layout was retested the same way: the API answered under `/v1/` on the site's domain with its own headers, and the site's bundle called the same origin. Checked through nginx: the site served with its security headers and gzip, clean URLs redirected, HTML not cached and hashed bundles cached for a year, the API proxied, `/internal/` blocked, unknown host names dropped, HTTP redirected to HTTPS, both health checks passing, and data surviving an API restart with a clean shutdown. Not verified: a real Let's Encrypt certificate and renewal, and payments or sign-in emails through this stack.
+On 2026-12-04 the stack was built and run with synthetic settings and a self-signed certificate. On 2026-12-04 the single-domain layout was retested the same way: the API answered under `/v1/` on the site's domain with its own headers, and the site's bundle called the same origin. Checked through nginx: the site served with its security headers and gzip, clean URLs redirected, HTML not cached and hashed bundles cached for a year, the API proxied, `/internal/` blocked, unknown host names dropped, HTTP redirected to HTTPS, both health checks passing, and data surviving an API restart with a clean shutdown. The proxy mode was run the same way: `web` published only on `127.0.0.1:8090`, ports 80 and 443 left free, certbot not started, site and API served, and the forwarded visitor address used. Not verified: a real Let's Encrypt certificate and renewal, and payments or sign-in emails through this stack.

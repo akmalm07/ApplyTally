@@ -1,0 +1,12 @@
+# Use when the server already runs a web server (nginx, Apache, Caddy) on
+# ports 80 and 443. That server keeps the ports and HTTPS, and forwards
+# applytally.com to this stack on 127.0.0.1:${PROXY_PORT:-8090}; see
+# host-nginx/applytally.conf. certbot here is not used.
+# Enable it in deploy/.env with:
+#   COMPOSE_FILE=compose.yaml:compose.proxy.yaml
+services:
+  web:
+    ports: !override
+      - "127.0.0.1:${PROXY_PORT:-8090}:8080"
+  certbot:
+    profiles: [public-tls]
