@@ -198,7 +198,7 @@ export function PaymentConfirmation({
               <dd>$0.00</dd>
             </div>
             <div>
-              <dt>Monthly maximum</dt>
+              <dt>Monthly spending limit</dt>
               <dd>$20.00</dd>
             </div>
           </>

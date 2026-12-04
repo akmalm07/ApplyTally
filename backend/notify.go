@@ -159,7 +159,7 @@ func (c *cloudServices) creditsReceipt(user User, cents int, intentID string) Em
 				{"Date", c.auth.now().UTC().Format("Jan 2, 2006, 15:04 UTC")},
 				{"Reference", reference(intentID)},
 			},
-			Note:     "Credits do not expire. Choose whether credits or your card pay first on your account page.",
+			Note:     "Credits do not expire and are non-refundable. Choose whether credits or your card pay first on your account page.",
 			Link:     c.accountLink(),
 			LinkText: "View your account",
 		},
@@ -210,7 +210,7 @@ func (c *cloudServices) monthReminder(user User, usage MonthUsage, billDate time
 		lines = append(lines, NoticeLine{"Paid with credits", dollars(usage.CreditCents)})
 	}
 	lines = append(lines,
-		NoticeLine{"Monthly ceiling", dollars(cap)},
+		NoticeLine{"Monthly spending limit", dollars(cap)},
 		NoticeLine{"Billed on", billDate.Format("Jan 2, 2006")},
 	)
 	return Email{
@@ -222,8 +222,8 @@ func (c *cloudServices) monthReminder(user User, usage MonthUsage, billDate time
 			Lede: when + " your " + name + " bill is charged to " + cardLabel(user) +
 				". Applications you approve before then are added to it.",
 			Lines: lines,
-			Note: "You are never charged more than " + dollars(cap) +
-				" for a month, however many applications you send. Change how you pay on your account page.",
+			Note: "You never spend more than " + dollars(cap) +
+				" a month, credits included. Once you reach it, applications are free until the 1st. Change how you pay on your account page.",
 			Link:     c.accountLink(),
 			LinkText: "Review your account",
 		},

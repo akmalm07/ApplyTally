@@ -369,7 +369,7 @@ export function Account() {
     : ready && mode === "monthly"
       ? "Nothing is charged now. On the 1st of each month you are billed for the previous month's applications, never more than $20.00."
       : "Payments are processed by Stripe. ApplyTally never sees your card number." +
-        (ready ? " Credits do not expire." : "");
+        (ready ? " Credits are non-refundable and do not expire." : "");
   const termsNote = (
     <>
       By paying or saving a card you agree to the{" "}
@@ -510,7 +510,8 @@ export function Account() {
                 {cardFirst && account?.paymentReady
                   ? "Your card is charged first, on one bill at the end of the month; credits cover anything the card cannot."
                   : "Credits are spent first. With a card saved, anything past your credits goes on one bill at the end of the month."}{" "}
-                Either way, charges stop at $20.00 a month.
+                Either way, you spend at most $20.00 a month, credits included.
+                Past that, applications are free until the 1st.
               </>
             )}
           </p>

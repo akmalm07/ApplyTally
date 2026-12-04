@@ -208,9 +208,9 @@ export function Terms() {
             costs the 10¢ difference. Returning to the same job costs nothing.
           </li>
           <li>
-            Charges stop at $20.00 per calendar month, from credits and card
-            together. After that ceiling you keep applying for the rest of the
-            month at no charge.
+            Your spending limit is $20.00 per calendar month, counting credits
+            and card charges together. Once you reach it, every application is
+            free for the rest of that month. The count starts again on the 1st.
           </li>
           <li>
             A promo code, when offered, works as described where you redeem it.
@@ -230,9 +230,11 @@ export function Terms() {
         </p>
         <ul>
           <li>
-            <strong>Credits</strong> do not expire and have no cash value. With
-            a card also saved, you choose on your account page whether credits
-            or the card pay first.
+            <strong>Credits are non-refundable.</strong> They do not expire,
+            have no cash value and cannot be transferred. The only exception is
+            a charge made in error, or where the law requires a refund. With a
+            card also saved, you choose on your account page whether credits or
+            the card pay first.
           </li>
           <li>
             <strong>Monthly billing</strong> charges your saved card on the 1st
