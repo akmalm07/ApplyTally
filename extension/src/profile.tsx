@@ -1,4 +1,3 @@
-import { api } from "./api.js";
 import {
   kinds,
   type Contact,
@@ -10,6 +9,8 @@ import {
 import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { useActivity } from "./ui.js";
 import { ResumeImport } from "./resume-import.js";
+import { cleanContact, githubHandle, httpsLink } from "./profile-rules.js";
+import { readLinkedInFile, type ProfileServices } from "./profile-services.js";
 
 const sourceLabels = {
   manual: "Manual",
@@ -28,55 +29,20 @@ const emptyContact: Contact = {
   website: "",
 };
 
-function httpsLink(value: string, label: string): string {
-  if (!value) return "";
-  const url = URL.parse(value);
-  if (
-    !url ||
-    url.protocol !== "https:" ||
-    url.username ||
-    url.password ||
-    url.href.length > 500
-  ) {
-    throw new Error(`Enter a valid HTTPS address for ${label}.`);
-  }
-  return url.href;
-}
-
-function githubHandle(value: string): string {
-  const url = URL.parse(value);
-  const handle = url
-    ? /^(www\.)?github\.com$/i.test(url.hostname) &&
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      !url.port
-      ? /^\/([^/]+)\/?$/.exec(url.pathname)?.[1]
-      : undefined
-    : value;
-  if (
-    !handle ||
-    !/^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i.test(handle) ||
-    handle.includes("--")
-  ) {
-    throw new Error("Enter a GitHub username or profile URL.");
-  }
-  return handle;
-}
-
 export function ProfileView({
   profile,
   draft,
   suggestedEmail,
   focusRequest,
-  changed,
+  services,
   savedVersion,
 }: {
-  profile?: Profile;
+  /** The saved profile; only its contact details and entries are shown. */
+  profile?: Pick<Profile, "contact" | "evidence">;
   draft?: ProfileDraft;
   suggestedEmail?: string;
   focusRequest?: { target: "title" | "resume" };
-  changed: (profile: Profile | undefined) => Promise<void>;
+  services: ProfileServices;
   savedVersion: () => Promise<void>;
 }) {
   const { perform, status } = useActivity();
@@ -117,7 +83,7 @@ export function ProfileView({
       contact: nextContact,
       evidence: nextEvidence,
     };
-    void chrome.storage.session.set({ profileDraft }).catch(() => {
+    void services.keepDraft(profileDraft).catch(() => {
       status(
         "The profile draft could not be kept when the popup closes.",
         true,
@@ -147,7 +113,7 @@ export function ProfileView({
   function importGitHub() {
     void perform("Importing public GitHub repositories…", async () => {
       const handle = githubHandle(contact.github.trim());
-      const items = await api.github(handle);
+      const items = await services.github(handle);
       update(
         { ...contact, github: `https://github.com/${handle}` },
         merge(items),
@@ -168,7 +134,8 @@ export function ProfileView({
       if (selected.length > 4)
         throw new Error("Choose up to four supported LinkedIn CSVs.");
       const items: Evidence[] = [];
-      for (const file of selected) items.push(...(await api.linkedin(file)));
+      for (const file of selected)
+        items.push(...(await services.linkedin(await readLinkedInFile(file))));
       update(contact, merge(items));
       status(
         items.length
@@ -187,22 +154,7 @@ export function ProfileView({
         throw new Error(
           "Add at least one experience, education, skill, or project entry.",
         );
-      const take = (key: keyof Contact) => contact[key].trim();
-      const repository = take("github");
-      const nextContact: Contact = {
-        name: take("name"),
-        email: take("email"),
-        phone: take("phone"),
-        location: take("location"),
-        github: repository
-          ? `https://github.com/${githubHandle(repository)}`
-          : "",
-        linkedin: httpsLink(take("linkedin"), "LinkedIn"),
-        website: httpsLink(take("website"), "your portfolio"),
-      };
-      if (!nextContact.name) throw new Error("Enter your name.");
-      const index = await api.index(evidence);
-      await changed({ contact: nextContact, evidence, index });
+      await services.save(cleanContact(contact), evidence);
       status("Profile saved. Open a job posting and check your fit.");
     });
   }
@@ -215,7 +167,7 @@ export function ProfileView({
     )
       return;
     void perform("Clearing your profile…", async () => {
-      await changed(undefined);
+      await services.clear();
       status("Profile cleared.");
     });
   }
@@ -266,6 +218,7 @@ export function ProfileView({
             )
           }
           savedVersion={savedVersion}
+          services={services}
         />
         <section className="section">
           <div className="row between top-align">

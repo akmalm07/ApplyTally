@@ -65,6 +65,12 @@ export function Privacy() {
           the library is full, a new tailored copy replaces the oldest tailored
           copy; résumés you added are never removed automatically.
         </p>
+        <p>
+          The <a href="/profile/">Profile</a> page on this website edits the
+          same profile through the extension in your browser. The extension
+          answers it only when both are signed in to the same account, and the
+          profile is not sent to or kept on ApplyTally&rsquo;s servers.
+        </p>
         <h2>Kept in your ApplyTally account</h2>
         <ul>
           <li>Your email address and whether you signed in with Google.</li>

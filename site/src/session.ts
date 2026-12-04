@@ -45,6 +45,8 @@ export class ApiError extends Error {
 }
 
 interface SiteConfig extends ServiceConfig {
+  /** Extension IDs the profile page may message. */
+  extensionIds?: string[];
   creditPacks?: number[];
   stripePublishableKey?: string;
   stripePaymentMethodConfiguration?: string;

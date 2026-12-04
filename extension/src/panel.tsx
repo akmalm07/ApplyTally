@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AccountView, money } from "./account.js";
 import { api, PaymentRequired, sessionEvents } from "./api.js";
 import type { Profile, ProfileDraft, Review } from "./contracts.js";
 import { JobView, restoreReview, type Tier } from "./job.js";
 import { ProfileView } from "./profile.js";
-import { clearResumeLibrary, ResumeLibraryView } from "./resume-library.js";
+import { localProfileServices } from "./profile-store.js";
+import { ResumeLibraryView } from "./resume-library.js";
 import { sessionEmail, sessionToken } from "./session.js";
 import { ActivityProvider, useActivity } from "./ui.js";
 
@@ -131,12 +132,6 @@ function Panel() {
   }
 
   async function saveProfile(next: Profile | undefined) {
-    if (next) await chrome.storage.local.set({ profile: next });
-    else {
-      await chrome.storage.local.remove("profile");
-      await clearResumeLibrary();
-    }
-    await chrome.storage.session.remove(["review", "profileDraft"]);
     setProfile(next);
     setDraft(undefined);
     setSuggestedEmail(undefined);
@@ -144,6 +139,13 @@ function Panel() {
     resetJob();
     if (next) show("job");
   }
+  // Services are created once and always call the latest saveProfile.
+  const latestSave = useRef(saveProfile);
+  latestSave.current = saveProfile;
+  const profileServices = useMemo(
+    () => localProfileServices((next) => latestSave.current(next)),
+    [],
+  );
 
   return (
     <div className="shell">
@@ -232,7 +234,7 @@ function Panel() {
             draft={draft}
             suggestedEmail={suggestedEmail}
             focusRequest={focusRequest}
-            changed={saveProfile}
+            services={profileServices}
             savedVersion={async () => {
               await invalidateResumeReview();
               show("resumes");

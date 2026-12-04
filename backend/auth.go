@@ -80,7 +80,10 @@ type authService struct {
 	mailer         mailer
 	google         *googleVerifier
 	googleClientID string
-	now            func() time.Time
+	// googleExtensionClientID is an optional second OAuth client used only by
+	// the extension; tokens issued to either client are accepted.
+	googleExtensionClientID string
+	now                     func() time.Time
 }
 
 func normalizeEmail(raw string) (string, error) {
@@ -220,6 +223,9 @@ func (a *authService) verifyGoogle(ctx context.Context, idToken, nonce string) (
 		return User{}, errors.New("Google sign-in is not configured.")
 	}
 	claims, err := a.google.verify(ctx, idToken, a.googleClientID)
+	if err != nil && a.googleExtensionClientID != "" {
+		claims, err = a.google.verify(ctx, idToken, a.googleExtensionClientID)
+	}
 	if err != nil || !claims.EmailVerified || nonce == "" || subtle.ConstantTimeCompare([]byte(claims.Nonce), []byte(nonce)) != 1 {
 		return User{}, errors.New("Google sign-in could not be verified. Try again.")
 	}

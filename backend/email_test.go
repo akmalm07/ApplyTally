@@ -66,3 +66,43 @@ func TestGmailSpellingsShareOneAccount(t *testing.T) {
 		t.Fatalf("Google and a dotted code sign-in made different accounts: %+v %+v %v", byCode, byGoogle, err)
 	}
 }
+
+func TestGoogleSignInAcceptsTheExtensionClient(t *testing.T) {
+	handler, f, cloud, _, issuer := hostedFixture(t)
+	cloud.auth.google = &googleVerifier{client: issuer.server.Client(), certsURL: issuer.server.URL, now: f.clock.now}
+	cloud.auth.googleClientID = "web-client.apps.googleusercontent.test"
+	cloud.auth.googleExtensionClientID = "extension-client.apps.googleusercontent.test"
+	res := hostedCall(handler, "GET", "/v1/config", "", "")
+	if !strings.Contains(res.Body.String(), `"googleExtensionClientId":"extension-client.apps.googleusercontent.test"`) {
+		t.Fatalf("config: %s", res.Body)
+	}
+	now := f.clock.t.Unix()
+	for _, audience := range []string{cloud.auth.googleClientID, cloud.auth.googleExtensionClientID} {
+		token := issuer.token(map[string]any{"iss": "https://accounts.google.com", "aud": audience, "exp": now + 600, "iat": now,
+			"email": "both-clients@example.test", "email_verified": true, "nonce": "n-1"})
+		if _, err := cloud.auth.verifyGoogle(context.Background(), token, "n-1"); err != nil {
+			t.Fatalf("token for %s refused: %v", audience, err)
+		}
+	}
+	other := issuer.token(map[string]any{"iss": "https://accounts.google.com", "aud": "someone-else", "exp": now + 600, "iat": now,
+		"email": "both-clients@example.test", "email_verified": true, "nonce": "n-1"})
+	if _, err := cloud.auth.verifyGoogle(context.Background(), other, "n-1"); err == nil {
+		t.Fatal("token for another client accepted")
+	}
+}
+
+func TestConfigListsExtensionIDs(t *testing.T) {
+	cloud := hostedCloudForConfig(t)
+	handler := newHostedServer(nil, gitHubImporter{}, []string{"chrome-extension://gafjfjemejpobbmdbjofmkcajknkcefc", "chrome-extension://not-an-id", "https://elsewhere.example"}, cloud)
+	req := httptest.NewRequest("GET", "/v1/config", nil)
+	res := httptest.NewRecorder()
+	handler.ServeHTTP(res, req)
+	if !strings.Contains(res.Body.String(), `"extensionIds":["gafjfjemejpobbmdbjofmkcajknkcefc"]`) {
+		t.Fatalf("config: %s", res.Body)
+	}
+}
+
+func hostedCloudForConfig(t *testing.T) *cloudServices {
+	_, _, cloud, _, _ := hostedFixture(t)
+	return cloud
+}

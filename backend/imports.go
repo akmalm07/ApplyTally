@@ -71,27 +71,42 @@ var linkedInFiles = map[string]linkedInColumns{
 	"certifications.csv": {"certification", []string{"name", "title"}, []string{"authority", "issuing organization"}, []string{"started on", "start date", "issued on"}, []string{"finished on", "end date"}, nil},
 }
 
+// linkedInName accepts the export's file names as browsers save them,
+// including "Positions (1).csv" for a second download.
+var linkedInName = regexp.MustCompile(`^(positions|education|projects|certifications)(?:\s*\(\d+\)|[_-]\d+)?\.csv$`)
+
 func importLinkedIn(filename, contents string) ([]Evidence, error) {
-	columns, ok := linkedInFiles[strings.ToLower(filename)]
+	name := strings.ToLower(strings.TrimSpace(filename[strings.LastIndexAny(filename, `/\`)+1:]))
+	var columns linkedInColumns
+	ok := false
+	if match := linkedInName.FindStringSubmatch(name); match != nil {
+		columns, ok = linkedInFiles[match[1]+".csv"]
+	}
 	if !ok || contents == "" || len(contents) > 240000 {
 		return nil, errors.New("Choose a LinkedIn Positions, Education, Projects or Certifications CSV under 240 KB.")
 	}
 	reader := csv.NewReader(strings.NewReader(strings.TrimPrefix(contents, "\ufeff")))
-	header, err := reader.Read()
-	if err != nil {
-		return nil, errors.New("Could not read the LinkedIn CSV header.")
-	}
+	// Rows may be short when LinkedIn leaves trailing columns out.
+	reader.FieldsPerRecord = -1
+	// Some exports start with a few lines of notes; the header is the first
+	// row naming the expected title column.
 	headers := map[string]int{}
-	for i, column := range header {
-		headers[strings.ToLower(strings.TrimSpace(column))] = i
-	}
-	hasTitle := false
-	for _, alias := range columns.title {
-		if _, ok := headers[alias]; ok {
-			hasTitle = true
+	for attempt := 0; attempt < 8 && len(headers) == 0; attempt++ {
+		header, err := reader.Read()
+		if err != nil {
+			return nil, errors.New("This CSV does not match the selected LinkedIn export type.")
+		}
+		names := map[string]int{}
+		for i, column := range header {
+			names[strings.ToLower(strings.TrimSpace(strings.TrimPrefix(column, "\ufeff")))] = i
+		}
+		for _, alias := range columns.title {
+			if _, ok := names[alias]; ok {
+				headers = names
+			}
 		}
 	}
-	if !hasTitle {
+	if len(headers) == 0 {
 		return nil, errors.New("This CSV does not match the selected LinkedIn export type.")
 	}
 	out := []Evidence{}
@@ -106,7 +121,7 @@ func importLinkedIn(filename, contents string) ([]Evidence, error) {
 		}
 		find := func(keys []string) string {
 			for _, key := range keys {
-				if column, ok := headers[key]; ok && strings.TrimSpace(row[column]) != "" {
+				if column, ok := headers[key]; ok && column < len(row) && strings.TrimSpace(row[column]) != "" {
 					return row[column]
 				}
 			}
@@ -119,7 +134,12 @@ func importLinkedIn(filename, contents string) ([]Evidence, error) {
 		org := clip(find(columns.org), 250)
 		start := clip(find(columns.start), 80)
 		end := clip(find(columns.end), 80)
-		dates := strings.Trim(strings.Join([]string{start, end}, " – "), " –")
+		shownEnd := end
+		// A position with a start and no end is the current one.
+		if columns.kind == "experience" && start != "" && end == "" {
+			shownEnd = "Present"
+		}
+		dates := strings.Trim(strings.Join([]string{start, shownEnd}, " – "), " –")
 		id := stableID(columns.kind, "linkedin", title, org, start, end)
 		if seen[id] {
 			continue

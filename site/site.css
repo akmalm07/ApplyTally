@@ -1519,3 +1519,261 @@ button.stamp:disabled {
   opacity: 0.6;
   cursor: progress;
 }
+
+/* Profile page: the extension's profile editor, laid out as form boxes. */
+.profile-page {
+  max-width: 760px;
+}
+.profile-where {
+  margin: 10px 0 0;
+}
+.profile-page .status {
+  margin: 0 0 18px;
+}
+.profile-page .status:empty {
+  display: none;
+}
+.profile-page .status:not(:empty) {
+  padding: 8px 12px;
+  border: 1px solid var(--rule);
+  background: rgb(33 64 184 / 0.05);
+}
+.profile-page .status.error:not(:empty) {
+  border-color: var(--red);
+  background: rgb(196 49 42 / 0.05);
+}
+.profile-page .intro {
+  margin: 8px 0 0;
+  font-size: 1.1rem;
+  color: var(--navy-soft);
+}
+.profile-page h1:focus {
+  outline: none;
+}
+.profile-page .section {
+  margin-top: 34px;
+}
+.profile-page .section h2 {
+  margin: 0;
+}
+.profile-page .row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.profile-page .row.between {
+  justify-content: space-between;
+}
+.profile-page .row.top-align {
+  align-items: flex-start;
+}
+.profile-page .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 14px;
+}
+.profile-page .profile-actions {
+  margin-top: 22px;
+}
+/* Fields: each label is a ruled box, like the account forms. */
+.profile-page .fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  margin-top: 14px;
+  border-top: 2px solid var(--navy);
+  border-left: 1px solid var(--navy);
+}
+.profile-page .fields > label,
+.profile-page .fields > .csv-row,
+.profile-page .fields > p,
+.profile-page .fields > .actions,
+.profile-page .fields > .row,
+.profile-page .split > label {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-right: 1px solid var(--navy);
+  border-bottom: 1px solid var(--navy);
+  font: 500 0.92rem/1.2 var(--printed);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+.profile-page .fields > p {
+  font: 0.95rem/1.45 var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--navy-soft);
+}
+.profile-page .split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.profile-page .fields input:not([type="checkbox"]):not([type="file"]),
+.profile-page .fields select,
+.profile-page .fields textarea {
+  width: 100%;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 1.5px dotted var(--rule);
+  background: transparent;
+  padding: 4px 0;
+  font: 1.1rem var(--typed);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+  caret-color: var(--ink);
+}
+.profile-page .fields textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.4;
+}
+.profile-page .fields input:focus-visible,
+.profile-page .fields select:focus-visible,
+.profile-page .fields textarea:focus-visible {
+  outline: none;
+  border-bottom: 2px solid var(--ink);
+}
+.profile-page .fields input::placeholder,
+.profile-page .fields textarea::placeholder {
+  color: var(--pencil);
+}
+.profile-page input[type="file"] {
+  font: 0.95rem var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.profile-page .input-action {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.profile-page .csv-row {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+}
+.profile-page .csv-row a {
+  margin-left: 6px;
+  font: 500 0.95rem var(--body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.profile-page .editor {
+  margin-top: 16px;
+  border-top-width: 3px;
+  box-shadow: 6px 6px 0 var(--canary);
+  background: var(--sheet);
+}
+/* Buttons, in the site's ink styles. */
+.profile-page button.primary,
+.profile-page button.secondary {
+  flex: none;
+  padding: 10px 18px;
+  border: 2px solid var(--ink);
+  font: 700 1rem var(--printed);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.profile-page button.primary {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.profile-page button.primary:hover {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.profile-page button.secondary {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.profile-page button.secondary:hover {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.profile-page button.compact {
+  padding: 7px 12px;
+  font-size: 0.9rem;
+}
+.profile-page button.quiet {
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  font: 500 1rem var(--body);
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.profile-page button.danger {
+  color: var(--red);
+}
+.profile-page button:focus-visible {
+  outline: 3px solid var(--canary);
+  outline-offset: 2px;
+}
+/* Entries: a ruled ledger of the profile's evidence. */
+.profile-page .entries {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  border-top: 2px solid var(--navy);
+}
+.profile-page .entries li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--hair);
+}
+.profile-page .entries strong {
+  font: 700 1.15rem/1.2 var(--printed);
+  color: var(--navy);
+}
+.profile-page .entries .fine {
+  margin: 2px 0 0;
+}
+/* AI résumé autofill: a fold-out section. */
+.profile-page .resume-import {
+  margin-top: 26px;
+  border: 1px solid var(--navy);
+}
+.profile-page .resume-import summary {
+  padding: 12px 14px;
+  font: 700 1.2rem var(--printed);
+  color: var(--navy);
+  cursor: pointer;
+}
+.profile-page .resume-import[open] summary {
+  border-bottom: 1px solid var(--navy);
+}
+.profile-page .resume-import .fields {
+  margin: 0;
+  border-top: 0;
+  border-left: 0;
+}
+.profile-page .resume-import .fields > :last-child {
+  border-bottom: 0;
+}
+.profile-page .resume-choices,
+.profile-page .review-evidence {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.profile-page .disclosure {
+  margin-top: 26px;
+}
+@media (max-width: 640px) {
+  .profile-page .split {
+    grid-template-columns: 1fr;
+  }
+  .profile-page .input-action {
+    flex-wrap: wrap;
+  }
+}

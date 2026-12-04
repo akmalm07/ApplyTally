@@ -38,7 +38,13 @@ variable "api_url" {
 }
 
 variable "google_client_id" {
-  description = "OAuth web client ID used by Continue with Google (redirect URI https://<extension-id>.chromiumapp.org/)."
+  description = "OAuth web client ID for Continue with Google on the website and, unless google_extension_client_id is set, the extension. Redirect URIs: https://<site>/auth/google/ and https://<extension-id>.chromiumapp.org/."
+  type        = string
+  default     = ""
+}
+
+variable "google_extension_client_id" {
+  description = "Optional separate OAuth web client ID used only by the extension (redirect URI https://<extension-id>.chromiumapp.org/)."
   type        = string
   default     = ""
 }

@@ -1,5 +1,4 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { api } from "./api.js";
 import {
   kinds,
   type Contact,
@@ -7,7 +6,7 @@ import {
   type OriginalResume,
   type ResumeSuggestions,
 } from "./contracts.js";
-import { saveImportedResume } from "./resume-library.js";
+import type { ProfileServices } from "./profile-services.js";
 import { useActivity } from "./ui.js";
 
 type IdentityField = "name" | "email";
@@ -54,7 +53,9 @@ export function ResumeImport({
   openRequest,
   apply,
   savedVersion,
+  services,
 }: {
+  services: ProfileServices;
   contact: Contact;
   openRequest?: object;
   apply: (
@@ -93,7 +94,7 @@ export function ResumeImport({
         text.current?.value ?? "",
         file.current?.files?.[0],
       );
-      const suggestions: ResumeSuggestions = await api.resumeSuggestions(
+      const suggestions: ResumeSuggestions = await services.resumeSuggestions(
         original.format === "docx"
           ? { document: original.data }
           : { text: original.data.trim() },
@@ -182,6 +183,7 @@ export function ResumeImport({
               status();
             }}
             savedVersion={savedVersion}
+            services={services}
           />
         )}
       </div>
@@ -197,7 +199,9 @@ function Suggestions({
   reset,
   discard,
   savedVersion,
+  services,
 }: {
+  services: ProfileServices;
   choices: Choice[];
   original: OriginalResume;
   contact: Contact;
@@ -243,7 +247,7 @@ function Suggestions({
 
   function save() {
     void perform("Saving résumé version…", async () => {
-      await saveImportedResume(name.current?.value ?? "", evidence, original);
+      await services.saveResume(name.current?.value ?? "", evidence, original);
       reset();
       await savedVersion();
       status("Résumé version saved in your library.");

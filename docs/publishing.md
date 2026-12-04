@@ -18,7 +18,7 @@ $env:APPLYTALLY_API_BASE = "<api_url from terraform output>"; npm run package
 ## Chrome Web Store
 
 1. Register a developer account ($5, two-step verification required).
-2. Upload the zip as a draft to get the extension ID. Add `https://<id>.chromiumapp.org/` to the Google OAuth web client's redirect URIs, and `chrome-extension://<id>` to the `extension_origins` Terraform variable.
+2. Upload the zip as a draft to get the extension ID. Add `https://<id>.chromiumapp.org/` to the Google OAuth web client's redirect URIs, and `chrome-extension://<id>` to the `extension_origins` Terraform variable (or `APPLYTALLY_ALLOWED_ORIGINS` when self-hosting). The same Web client serves the website and the extension; set `GOOGLE_EXTENSION_CLIENT_ID` only to give the extension a client of its own. The allowed extension ID also lets the website's Profile page find the extension.
 3. Listing: description, 128 px icon, screenshots at 1280×800, 440×280 promo tile, category and support email.
 4. Privacy: state the single purpose, justify `activeTab`, `scripting`, `storage`, `identity` and the API host permission, answer no remote code, declare personally identifiable information, website content and authentication information, certify Limited Use, and link the privacy policy.
 
