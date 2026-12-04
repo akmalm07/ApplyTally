@@ -260,9 +260,10 @@ export function Auth({ register }: { register: boolean }) {
               {...fieldAttrs("consent")}
             />
             <span>
-              I have read the <a href="/privacy/">data notice</a>. My profile
-              stays in my browser; ApplyTally keeps my email, the jobs I apply
-              to and what I pay.
+              I agree to the <a href="/terms/">terms of service</a> and have
+              read the <a href="/privacy/">data notice</a>. My profile stays in
+              my browser; ApplyTally keeps my email, the jobs I apply to and
+              what I pay.
             </span>
             {errorNote("consent")}
           </label>

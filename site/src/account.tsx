@@ -18,6 +18,7 @@ import {
   type BillingHistory,
 } from "./session.js";
 import { appearance, loadStripe, paymentFonts } from "./stripe.js";
+import { PaymentConfirmation, type Receipt } from "./celebrate.js";
 
 type Mode = "credits" | "monthly";
 
@@ -72,6 +73,8 @@ export function Account() {
   const [paymentRevision, setPaymentRevision] = useState(0);
   const [payError, setPayError] = useState("");
   const [status, setStatus] = useState({ message: "", error: false });
+  const [receipt, setReceipt] = useState<Receipt>();
+  const [priorityBusy, setPriorityBusy] = useState(false);
   const statusNode = useRef<HTMLParagraphElement>(null);
   const paymentSlot = useRef<HTMLDivElement>(null);
   const elements = useRef<StripeElements | undefined>(undefined);
@@ -108,15 +111,23 @@ export function Account() {
         return;
       }
       setHistory(result);
-      statusNode.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
+      const credits = intent.startsWith("pi_");
+      const added = Math.max(0, result.account.creditCents - before);
+      const brand = result.account.cardBrand;
       say(
-        intent.startsWith("pi_")
-          ? `Added ${money(result.account.creditCents - before)} in credits.`
+        credits
+          ? `Added ${money(added)} in credits.`
           : "Card saved. You will be billed monthly for what you use.",
       );
+      // A receipt the visitor can read; it throws confetti when it opens.
+      setReceipt({
+        kind: credits ? "credits" : "card",
+        amountCents: added,
+        balanceCents: result.account.creditCents,
+        card: `${brand ? brand[0]!.toUpperCase() + brand.slice(1) : "Card"} ···· ${result.account.cardLast4 || "····"}`,
+        reference: intent.slice(-10).toUpperCase(),
+        at: new Date(),
+      });
     },
     [say],
   );
@@ -313,6 +324,32 @@ export function Account() {
       });
   }
 
+  function choosePayFirst(payFirst: "credits" | "card") {
+    if (priorityBusy || account?.payFirst === payFirst) return;
+    setPriorityBusy(true);
+    void api("/v1/billing/priority", { method: "POST", body: { payFirst } })
+      .then((result) => {
+        setHistory(result);
+        say(
+          payFirst === "card"
+            ? "Your card will be charged first. Credits cover anything it cannot."
+            : "Credits will be used first. Your card covers anything they cannot.",
+        );
+      })
+      .catch(fail)
+      .finally(() => setPriorityBusy(false));
+  }
+
+  const cardName = account?.paymentReady
+    ? `${account.cardBrand ? account.cardBrand[0]!.toUpperCase() + account.cardBrand.slice(1) : "Card"} ···· ${account.cardLast4 || "····"}`
+    : "";
+  // The choice only matters when the account has both ways to pay.
+  const showPayFirst =
+    !!account &&
+    account.paymentReady &&
+    account.creditCents > 0 &&
+    !account.unlimitedAccess;
+  const cardFirst = account?.payFirst === "card";
   const missingKey = config && !config.stripePublishableKey;
   const payLabel = working
     ? mode === "credits"
@@ -333,6 +370,12 @@ export function Account() {
       ? "Nothing is charged now. On the 1st of each month you are billed for the previous month's applications, never more than $20.00."
       : "Payments are processed by Stripe. ApplyTally never sees your card number." +
         (ready ? " Credits do not expire." : "");
+  const termsNote = (
+    <>
+      By paying or saving a card you agree to the{" "}
+      <a href="/terms/">terms of service</a>.
+    </>
+  );
 
   return (
     <section
@@ -366,6 +409,18 @@ export function Account() {
       >
         {status.message}
       </p>
+      {receipt && (
+        <PaymentConfirmation
+          receipt={receipt}
+          onClose={() => {
+            setReceipt(undefined);
+            statusNode.current?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            });
+          }}
+        />
+      )}
       <div className="account-grid">
         <div className="ledger-col">
           <h2>Account balance</h2>
@@ -396,15 +451,46 @@ export function Account() {
             </div>
             <div className="cap">
               <dt>Monthly bill card</dt>
-              <dd data-card="">
-                {account
-                  ? account.paymentReady
-                    ? `${account.cardBrand ? account.cardBrand[0]!.toUpperCase() + account.cardBrand.slice(1) : "Card"} ···· ${account.cardLast4 || "····"}`
-                    : "None saved"
-                  : "—"}
-              </dd>
+              <dd data-card="">{account ? cardName || "None saved" : "—"}</dd>
             </div>
           </dl>
+          {showPayFirst && (
+            <fieldset
+              className="pay-first"
+              data-pay-first=""
+              disabled={priorityBusy}
+            >
+              <legend>Pay first with</legend>
+              <div className="toggle">
+                <label>
+                  <input
+                    type="radio"
+                    name="payFirst"
+                    value="credits"
+                    checked={!cardFirst}
+                    onChange={() => choosePayFirst("credits")}
+                  />
+                  <span>
+                    <strong>Credits</strong>
+                    {money(account.creditCents)} left
+                  </span>
+                </label>
+                <label>
+                  <input
+                    type="radio"
+                    name="payFirst"
+                    value="card"
+                    checked={cardFirst}
+                    onChange={() => choosePayFirst("card")}
+                  />
+                  <span>
+                    <strong>Card</strong>
+                    {cardName}
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+          )}
           {!account?.unlimitedAccess && !!account?.freeResetsAt && (
             <p className="fine">
               Monthly allowance renews{" "}
@@ -421,9 +507,10 @@ export function Account() {
               "Your promo covers future autofill and tailored résumés. Previous charges are still due."
             ) : (
               <>
-                Credits are spent first. With a card saved, anything past your
-                credits goes on one bill at the end of the month. Either way,
-                charges stop at $20.00 a month.
+                {cardFirst && account?.paymentReady
+                  ? "Your card is charged first, on one bill at the end of the month; credits cover anything the card cannot."
+                  : "Credits are spent first. With a card saved, anything past your credits goes on one bill at the end of the month."}{" "}
+                Either way, charges stop at $20.00 a month.
               </>
             )}
           </p>
@@ -567,6 +654,11 @@ export function Account() {
             <p className="office-note" data-pay-note="">
               {payNote}
             </p>
+            {!missingKey && (
+              <p className="office-note" data-terms-note="">
+                {termsNote}
+              </p>
+            )}
           </form>
         )}
       </div>

@@ -191,7 +191,7 @@ func build(s *server) http.Handler {
 		}
 		if r.Method == http.MethodPost && (strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/internal/")) {
 			contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-			if contentType != "application/json" && r.URL.Path != "/internal/billing/close" {
+			if contentType != "application/json" && !strings.HasPrefix(r.URL.Path, "/internal/billing/") {
 				writeError(w, http.StatusUnsupportedMediaType, errors.New("Send a JSON request."))
 				return
 			}

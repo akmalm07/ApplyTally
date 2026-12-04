@@ -179,6 +179,8 @@ export interface Account {
   creditCents: number;
   cardBrand?: string;
   cardLast4?: string;
+  /** Which of credits and a saved card pays first when both are present. */
+  payFirst?: "credits" | "card";
   promo: string;
   unlimitedAccess?: boolean;
   pricing: Pricing;

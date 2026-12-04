@@ -139,9 +139,11 @@ func (c *cloudServices) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/billing/credits", c.requireUser(c.buyCredits))
 	mux.HandleFunc("POST /v1/billing/card", c.requireUser(c.addCard))
 	mux.HandleFunc("POST /v1/billing/card/remove", c.requireUser(c.removeCard))
+	mux.HandleFunc("POST /v1/billing/priority", c.requireUser(c.setPayFirst))
 	mux.HandleFunc("POST /v1/billing/confirm", c.requireUser(c.confirmIntent))
 	mux.HandleFunc("POST /v1/billing/webhook", c.webhook)
 	mux.HandleFunc("POST /internal/billing/close", c.closeMonth)
+	mux.HandleFunc("POST /internal/billing/remind", c.remindMonth)
 }
 
 func (c *cloudServices) websiteSession(w http.ResponseWriter, r *http.Request) {
@@ -319,6 +321,9 @@ type stripeEvent struct {
 		Object struct {
 			ID       string `json:"id"`
 			Customer string `json:"customer"`
+			// Invoices only.
+			AmountPaid int               `json:"amount_paid"`
+			Metadata   map[string]string `json:"metadata"`
 		} `json:"object"`
 	} `json:"data"`
 }
@@ -357,6 +362,7 @@ func (c *cloudServices) webhook(w http.ResponseWriter, r *http.Request) {
 		userID, update = c.userForCustomer(r.Context(), object.Customer), func(u *User) { u.PastDue = true }
 	case "invoice.paid":
 		userID, update = c.userForCustomer(r.Context(), object.Customer), func(u *User) { u.PastDue = false }
+		defer c.notifyBillPaid(context.WithoutCancel(r.Context()), object.ID, object.AmountPaid, object.Metadata["applytally_usage"])
 	}
 	if update != nil && userID != "" {
 		err := c.auth.store.Tx(r.Context(), func(tx Tx) error {
@@ -528,4 +534,46 @@ func newCloudServices(ctx context.Context, client *http.Client) (*cloudServices,
 		dailyRequestLimit:    envInt("APPLYTALLY_DAILY_REQUEST_LIMIT", 300),
 		signInsPerIPHour:     envInt("APPLYTALLY_SIGNINS_PER_IP_HOUR", 20),
 	}, store, nil
+}
+
+// notifyBillPaid emails the receipt for a paid ApplyTally monthly invoice,
+// identified by the usage key ("<user>-<month>") set when it was created.
+func (c *cloudServices) notifyBillPaid(ctx context.Context, invoiceID string, cents int, usageKey string) {
+	userID, month, ok := strings.Cut(usageKey, "-")
+	if !ok || invoiceID == "" || cents <= 0 {
+		return
+	}
+	var user User
+	var usage MonthUsage
+	found := false
+	_ = c.auth.store.Tx(ctx, func(tx Tx) error {
+		var err error
+		if found, err = tx.Get("users", userID, &user); err != nil || !found {
+			return err
+		}
+		_, err = tx.Get("usage", userID+"_"+month, &usage)
+		return err
+	})
+	if !found {
+		return
+	}
+	usage.Month = month
+	c.notify(ctx, "bill-paid:"+invoiceID, c.billPaid(user, usage, cents, invoiceID))
+}
+
+// remindMonth is called daily by Cloud Scheduler; on the two days before
+// the 1st it emails each card-billed account its bill so far.
+func (c *cloudServices) remindMonth(w http.ResponseWriter, r *http.Request) {
+	token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	claims, err := c.scheduler.verify(r.Context(), token, c.publicURL+"/internal/billing/remind")
+	if err != nil || c.schedulerAccount == "" || claims.Email != c.schedulerAccount || !claims.EmailVerified {
+		writeError(w, http.StatusUnauthorized, errUnauthorized)
+		return
+	}
+	sent, err := c.sendReminders(r.Context(), c.auth.now())
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, errors.New("Could not list usage."))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"accounts": sent})
 }

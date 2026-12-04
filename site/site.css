@@ -1236,7 +1236,9 @@ h1 {
   padding: 12px;
   border: 1px solid var(--navy);
   cursor: pointer;
-  transition: border-color 160ms ease, box-shadow 160ms ease;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 .option:has(input:checked),
 .pack:has(input:checked) {
@@ -1362,4 +1364,158 @@ button.stamp:disabled {
 }
 .google + .form-boxes {
   margin-top: 0;
+}
+
+/* Payment confirmation: a receipt slip over the page, stamped like the
+   approve demo, with paper confetti behind it. */
+.confetti {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1000;
+}
+.receipt {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 30px 28px 24px;
+  border: 1px solid var(--navy);
+  border-top: 6px solid var(--navy);
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 10px 10px 0 var(--canary);
+  overflow: visible;
+}
+.receipt::backdrop {
+  background: rgb(20 31 82 / 0.55);
+}
+.receipt[open] {
+  animation: receipt-in 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes receipt-in {
+  from {
+    transform: translateY(18px);
+    opacity: 0;
+  }
+}
+.receipt h2 {
+  margin: 0;
+  font: 700 2rem/1.05 var(--printed);
+  color: var(--navy);
+}
+.receipt-lede {
+  margin: 10px 0 18px;
+  color: var(--navy-soft);
+}
+.receipt-stamp {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 3px solid var(--red);
+  color: var(--red);
+  font: 700 1.1rem/1 var(--printed);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transform: rotate(-8deg);
+  animation: receipt-stamp 360ms 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes receipt-stamp {
+  from {
+    transform: rotate(-8deg) scale(1.6);
+    opacity: 0;
+  }
+}
+.receipt-lines {
+  margin: 0;
+  border-top: 2px solid var(--navy);
+}
+.receipt-lines dd {
+  font-variant-numeric: tabular-nums;
+}
+.receipt-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 22px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .receipt[open],
+  .receipt-stamp {
+    animation: none;
+  }
+}
+
+/* Pay-first toggle: shown when an account has both credits and a card. */
+.pay-first {
+  margin: 18px 0 4px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.pay-first legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font: 500 0.95rem/1.2 var(--printed);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+.toggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid var(--navy);
+}
+.toggle label {
+  position: relative;
+  cursor: pointer;
+}
+.toggle label + label {
+  border-left: 2px solid var(--navy);
+}
+.toggle input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.toggle span {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px;
+  font: 0.92rem/1.25 var(--typed);
+  color: var(--navy-soft);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.toggle strong {
+  font: 700 1.15rem/1.1 var(--printed);
+  letter-spacing: 0.02em;
+  color: var(--navy);
+}
+.toggle input:checked + span {
+  background: var(--ink);
+  color: var(--sheet);
+}
+.toggle input:checked + span strong {
+  color: var(--sheet);
+}
+.toggle input:focus-visible + span {
+  outline: 3px solid var(--canary);
+  outline-offset: -3px;
+}
+.pay-first:disabled .toggle {
+  opacity: 0.6;
+  cursor: progress;
 }

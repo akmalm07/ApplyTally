@@ -150,3 +150,38 @@ func TestWebsiteOriginAllowed(t *testing.T) {
 		}
 	}
 }
+
+func TestPayFirstChoosesCardOrCredits(t *testing.T) {
+	handler, f, cloud, _, _ := hostedFixture(t)
+	ctx := context.Background()
+	user := f.user(t, "priority@example.test")
+	f.setUser(t, user.ID, func(u *User) {
+		start, _ := allowancePeriod(u.Created, f.clock.t)
+		u.Allowance = &applicationAllowance{Start: start.Unix(), Used: f.billing.pricing.FreeApplications}
+		u.CreditCents, u.PaymentReady, u.StripeCustomer = 100, true, "cus_1"
+	})
+	token := cloud.auth.issue(f.user(t, "priority@example.test"))
+	if res := hostedCall(handler, "POST", "/v1/billing/priority", token, `{"payFirst":"wallet"}`); res.Code != 400 {
+		t.Fatalf("unknown choice: %d", res.Code)
+	}
+	res := hostedCall(handler, "POST", "/v1/billing/priority", token, `{"payFirst":"card"}`)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `"payFirst":"card"`) {
+		t.Fatalf("set card first: %d %s", res.Code, res.Body)
+	}
+	result, err := f.billing.record(ctx, user.ID, job(1, tierAutofill))
+	if err != nil || result.PaidWith != "card" || result.Account.CreditCents != 100 {
+		t.Fatalf("card first: %+v %v", result, err)
+	}
+	// A past-due card is skipped, so credits pay.
+	f.setUser(t, user.ID, func(u *User) { u.PastDue = true })
+	if result, err = f.billing.record(ctx, user.ID, job(2, tierAutofill)); err != nil || result.PaidWith != "credits" {
+		t.Fatalf("past-due card first: %+v %v", result, err)
+	}
+	f.setUser(t, user.ID, func(u *User) { u.PastDue = false })
+	if res := hostedCall(handler, "POST", "/v1/billing/priority", token, `{"payFirst":"credits"}`); res.Code != 200 || !strings.Contains(res.Body.String(), `"payFirst":"credits"`) {
+		t.Fatalf("set credits first: %d %s", res.Code, res.Body)
+	}
+	if result, err = f.billing.record(ctx, user.ID, job(3, tierAutofill)); err != nil || result.PaidWith != "credits" {
+		t.Fatalf("credits first: %+v %v", result, err)
+	}
+}
