@@ -29,7 +29,7 @@ Until the certificate is issued, nginx serves a temporary self-signed one, so br
 
 ## A server that already runs nginx, Apache or Caddy
 
-If another web server already owns ports 80 and 443 (for other sites), `web` cannot start: Docker reports `failed to set up container networking`. Let that server keep the ports and HTTPS, and forward applytally.com to this stack:
+If another web server already owns ports 80 and 443 (for other sites), `web` cannot start: Docker reports `failed to set up container networking`. Let that server keep the ports and HTTPS, and forward applytally.app to this stack:
 
 1. In `deploy/.env` add:
    ```
@@ -38,7 +38,7 @@ If another web server already owns ports 80 and 443 (for other sites), `web` can
    ```
    `web` then listens only on `127.0.0.1:8090`, and certbot does not run.
 2. `docker compose up -d --build`
-3. Copy [host-nginx/applytally.conf](../deploy/host-nginx/applytally.conf) to `/etc/nginx/sites-available/`, link it into `sites-enabled`, run `nginx -t && systemctl reload nginx`, then `certbot --nginx -d applytally.com` for HTTPS. For Apache or Caddy, proxy the domain to `http://127.0.0.1:8090` and pass `X-Forwarded-For` and `X-Forwarded-Proto`.
+3. Copy [host-nginx/applytally.conf](../deploy/host-nginx/applytally.conf) to `/etc/nginx/sites-available/`, link it into `sites-enabled`, run `nginx -t && systemctl reload nginx`, then `certbot --nginx -d applytally.app` for HTTPS. For Apache or Caddy, proxy the domain to `http://127.0.0.1:8090` and pass `X-Forwarded-For` and `X-Forwarded-Proto`.
 
 Visitors' addresses come from the host server's `X-Forwarded-For`, so rate limits and the API still see each visitor rather than the host.
 

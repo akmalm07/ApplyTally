@@ -72,3 +72,5 @@ On **2026-12-04**, on the `deployment/server` branch, added self-hosting with Do
 On **2026-12-04**, the self-hosted deployment moved to one domain (`SITE_DOMAIN`, default applytally.com): nginx sends `/v1/` to the API and serves the website for everything else, with one certificate. Built and run locally with synthetic settings: site, API, header separation and blocked paths checked. A Chrome Web Store package was built for `https://applytally.com` (typecheck, formatting and 14/14 browser tests passed).
 
 On **2026-12-04**, added a proxy mode for servers whose own web server owns ports 80 and 443 (`compose.proxy.yaml`, [deploy/host-nginx/applytally.conf](deploy/host-nginx/applytally.conf)): the stack listens on `127.0.0.1:8090` in plain HTTP and trusts the host's `X-Forwarded-For` from private addresses only. Run locally: ports and certbot as intended, site and API served, visitor address carried through.
+
+On **2026-12-04**, corrected the production domain to applytally.app (not applytally.com) in the self-hosting defaults, the host nginx file and the docs, and rebuilt the Chrome Web Store package for `https://applytally.app`.
