@@ -1,4 +1,5 @@
-# Rendered at start from SITE_DOMAIN and API_DOMAIN. TLS settings come from
+# Rendered at start from SITE_DOMAIN. The website and the API share the one
+# name: /v1/ goes to the API, everything else is the website. TLS settings come from
 # /etc/nginx/tls/current.conf, which 30-applytally-tls.sh writes.
 
 map $sent_http_content_type $site_cache {
@@ -33,7 +34,7 @@ server {
     return 444;
 }
 
-# The website.
+# The website, with the API under /v1/.
 server {
     listen 443 ssl;
     listen [::]:443 ssl;
@@ -61,30 +62,20 @@ server {
         add_header Access-Control-Allow-Origin "*" always;
         add_header Cache-Control "public, max-age=2592000" always;
     }
-}
 
-# The API.
-server {
-    listen 443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name ${API_DOMAIN};
-    include /etc/nginx/tls/current.conf;
-    client_max_body_size 2m;
-    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
-    add_header X-Content-Type-Options "nosniff" always;
-
+    # The API. Its own add_header lines replace the website's, so API
+    # responses carry no page CSP or cache headers.
+    location = /v1/auth/email/start {
+        limit_req zone=signin burst=5 nodelay;
+        include /etc/nginx/conf.d/site/api.conf;
+    }
+    location /v1/ {
+        limit_req zone=api burst=40 nodelay;
+        include /etc/nginx/conf.d/site/api.conf;
+    }
     # Monthly invoices run inside the API on this server, so the Cloud
     # Scheduler endpoint is not exposed.
     location /internal/ {
         return 404;
-    }
-    location = /v1/auth/email/start {
-        limit_req zone=signin burst=5 nodelay;
-        include /etc/nginx/conf.d/site/proxy.conf;
-    }
-    location / {
-        limit_req zone=api burst=40 nodelay;
-        include /etc/nginx/conf.d/site/proxy.conf;
     }
 }

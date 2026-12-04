@@ -3,4 +3,4 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header X-Frame-Options "DENY" always;
 add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
 add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
-add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https://*.stripe.com; style-src 'self'; script-src 'self' https://js.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; connect-src 'self' https://${API_DOMAIN} https://api.stripe.com; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;
+add_header Content-Security-Policy "default-src 'self'; img-src 'self' data: https://*.stripe.com; style-src 'self'; script-src 'self' https://js.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; connect-src 'self' https://api.stripe.com; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" always;

@@ -1,4 +1,5 @@
-# ApplyTally on your own server: the API, nginx (website, API proxy and TLS)
+# ApplyTally on your own server, on one domain: the API (under /v1/), nginx
+# (website, API proxy and TLS)
 # and certbot. Settings live in deploy/.env; see docs/self-hosting.md.
 #   cd deploy && docker compose up -d --build
 name: applytally
@@ -21,7 +22,7 @@ services:
       APPLYTALLY_MODE: cloud
       APPLYTALLY_DATA_DIR: /data
       APPLYTALLY_BILLING_SCHEDULE: internal
-      APPLYTALLY_PUBLIC_URL: https://${API_DOMAIN}
+      APPLYTALLY_PUBLIC_URL: https://${SITE_DOMAIN}
       APPLYTALLY_SITE_URL: https://${SITE_DOMAIN}
       PROMO_FILE: /config/promo.json
       PORT: "8080"
@@ -53,7 +54,7 @@ services:
       context: ..
       dockerfile: deploy/nginx/Dockerfile
       args:
-        API_ORIGIN: https://${API_DOMAIN}
+        API_ORIGIN: https://${SITE_DOMAIN}
     image: applytally-web
     restart: unless-stopped
     depends_on:
@@ -61,7 +62,6 @@ services:
         condition: service_healthy
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN}
-      API_DOMAIN: ${API_DOMAIN}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
@@ -85,7 +85,6 @@ services:
     entrypoint: ["/bin/sh", "/certbot.sh"]
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN}
-      API_DOMAIN: ${API_DOMAIN}
       LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
       LETSENCRYPT_STAGING: ${LETSENCRYPT_STAGING:-0}
     volumes:
