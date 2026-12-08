@@ -67,6 +67,8 @@ await build({
   define: {
     "process.env.NODE_ENV": '"production"',
     __API_ORIGIN__: JSON.stringify(api.origin),
+    // main builds Chrome only; the firefox branch adds a Firefox target.
+    __BROWSER__: JSON.stringify("chrome"),
   },
 });
 const manifestPath = resolve(output, "manifest.json");

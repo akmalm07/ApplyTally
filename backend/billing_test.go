@@ -595,7 +595,7 @@ func hostedFixture(t *testing.T) (http.Handler, billingFixture, *cloudServices, 
 		schedulerAccount:  "scheduler@project.iam.gserviceaccount.com",
 		dailyRequestLimit: 2,
 	}
-	handler := newHostedServer(&fixtureUpstreamsModels{}, gitHubImporter{}, []string{"chrome-extension://abc"}, cloud)
+	handler := newHostedServer(&fixtureUpstreamsModels{}, gitHubImporter{}, []string{"chrome-extension://abc", firefoxOrigins}, cloud)
 	return handler, f, cloud, stripe, issuer
 }
 

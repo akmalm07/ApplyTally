@@ -3,6 +3,11 @@ import type { ProfileDraft } from "../../extension/src/contracts.js";
 import { ProfileView } from "../../extension/src/profile.js";
 import type { ProfileServices } from "../../extension/src/profile-services.js";
 import { ActivityProvider, useActivity } from "../../extension/src/ui.js";
+import {
+  chromeMessaging,
+  firefoxBridge,
+  sendToExtension,
+} from "./extension-link.js";
 import { api, session } from "./session.js";
 
 // The profile is kept by the ApplyTally extension in this browser. This page
@@ -29,9 +34,8 @@ class BridgeError extends Error {
 }
 
 async function send(extension: string, message: object): Promise<Reply> {
-  const reply = (await chrome.runtime
-    .sendMessage(extension, message)
-    .catch(() => undefined)) as Reply | undefined;
+  const reply = (await sendToExtension(extension, message)) as
+    Reply | null | undefined;
   if (!reply)
     throw new BridgeError(
       "The ApplyTally extension did not answer.",
@@ -61,12 +65,9 @@ async function connect(): Promise<State> {
     return { kind: "loading" };
   }
   const config = await api("/v1/config");
-  const ids = config.extensionIds ?? [];
-  if (
-    typeof chrome === "undefined" ||
-    !chrome.runtime?.sendMessage ||
-    !ids.length
-  )
+  // Firefox's relay needs no extension ID; Chrome tries each listed one.
+  const ids = firefoxBridge() ? [""] : (config.extensionIds ?? []);
+  if (!firefoxBridge() && (!chromeMessaging() || !ids.length))
     return { kind: "missing" };
   let problem: BridgeError | undefined;
   for (const extension of ids) {
@@ -128,9 +129,9 @@ function Editor({
       saveResume: async (name, evidence, original) => {
         await op("resume-save", { name, evidence, original });
       },
-      save: async (contact, evidence) => {
-        await op("save", { contact, evidence });
-        changed({ contact, evidence });
+      save: async (contact, evidence, eligibility) => {
+        await op("save", { contact, evidence, eligibility });
+        changed({ contact, evidence, eligibility });
       },
       clear: async () => {
         await op("clear");
@@ -206,8 +207,8 @@ export function ProfilePage() {
           <h1>Your profile</h1>
           <p className="lede">
             Your profile is kept by the ApplyTally extension in your browser,
-            not on our servers. Open this page in Chrome with the extension
-            installed and signed in to see and edit it.
+            not on our servers. Open this page in Chrome or Firefox with the
+            extension installed and signed in to see and edit it.
           </p>
           <a className="stamp" href="/install/">
             Add ApplyTally to Chrome

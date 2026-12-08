@@ -21,6 +21,11 @@ import (
 const address = "127.0.0.1:3210"
 const extensionOrigin = "chrome-extension://gafjfjemejpobbmdbjofmkcajknkcefc"
 
+// firefoxOrigins, listed as an allowed origin, accepts every Firefox install:
+// Firefox gives each installation a random moz-extension:// origin, and web
+// pages cannot send that scheme.
+const firefoxOrigins = "moz-extension://*"
+
 type server struct {
 	models  modelProvider
 	github  gitHubImporter
@@ -138,7 +143,7 @@ func envOr(key, fallback string) string {
 
 // newServer is the single-user loopback service used for local development.
 func newServer(models modelProvider, github gitHubImporter, origin string) http.Handler {
-	return build(&server{models: models, github: github, origins: originSet([]string{origin}), slots: make(chan struct{}, 3)})
+	return build(&server{models: models, github: github, origins: originSet([]string{origin, firefoxOrigins}), slots: make(chan struct{}, 3)})
 }
 
 // newHostedServer requires a signed-in account for every AI-backed route and
@@ -164,9 +169,17 @@ func originSet(origins []string) map[string]bool {
 	return allowed
 }
 
-// originAllowed accepts only an exactly listed origin.
+// originAllowed accepts an exactly listed origin, or any single Firefox
+// install origin when "moz-extension://*" is listed.
 func (s *server) originAllowed(origin string) bool {
-	return origin != "" && s.origins[origin]
+	if origin == "" || strings.Contains(origin, "*") {
+		return false
+	}
+	if s.origins[origin] {
+		return true
+	}
+	host, ok := strings.CutPrefix(origin, "moz-extension://")
+	return ok && s.origins[firefoxOrigins] && host != "" && !strings.ContainsAny(host, "/:@?#*")
 }
 
 func build(s *server) http.Handler {
@@ -185,6 +198,8 @@ func build(s *server) http.Handler {
 	mux.HandleFunc("POST /v1/index", guard(s.index))
 	mux.HandleFunc("POST /v1/analyze", guard(s.analyze))
 	mux.HandleFunc("POST /v1/resume", guard(s.resume))
+	mux.HandleFunc("POST /v1/cover-letter", guard(s.coverLetter))
+	mux.HandleFunc("POST /v1/cover-letter/document", guard(s.coverLetterDocument))
 	if s.cloud != nil {
 		s.cloud.routes(mux)
 	}
@@ -313,12 +328,17 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Page     Page
-		Evidence []Evidence
-		Index    Index
-		Resumes  []ResumeCandidate
+		Page        Page
+		Evidence    []Evidence
+		Index       Index
+		Resumes     []ResumeCandidate
+		Eligibility Eligibility
 	}
 	if !decode(w, r, &input, 1500000) {
+		return
+	}
+	if err := validateEligibility(input.Eligibility); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	if err := validateEvidence(input.Evidence); err != nil {
@@ -375,7 +395,11 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	analysis := Analysis{Job: job, FitScore: score, Matches: matches, Ranks: ids}
+	checks := checkEligibility(job, input.Eligibility)
+	analysis := Analysis{Job: job, FitScore: score, QualificationScore: score, Eligibility: checks, Matches: matches, Ranks: ids}
+	if eligibilityConflict(checks) {
+		analysis.FitScore = min(score, eligibilityCap)
+	}
 	if len(input.Resumes) > 0 {
 		analysis.Resume = recommendResume(job, input.Resumes, resumeTexts, vectors[len(queries):], vectors[:len(queries)], ranked)
 	}

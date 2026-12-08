@@ -149,8 +149,9 @@ func (c *cloudServices) routes(mux *http.ServeMux) {
 }
 
 func (c *cloudServices) websiteSession(w http.ResponseWriter, r *http.Request) {
-	// The server's origin allowlist has already checked the extension ID.
-	if !strings.HasPrefix(r.Header.Get("Origin"), "chrome-extension://") {
+	// The server's origin allowlist has already checked the extension origin.
+	origin := r.Header.Get("Origin")
+	if !strings.HasPrefix(origin, "chrome-extension://") && !strings.HasPrefix(origin, "moz-extension://") {
 		writeError(w, http.StatusForbidden, errors.New("Open the website from the ApplyTally extension."))
 		return
 	}

@@ -36,6 +36,27 @@ export interface Contact {
   website: string;
 }
 
+export type Answer = "" | "yes" | "no";
+
+/**
+ * The applicant's own answers, used only to tell them whether a job suits
+ * them. They are never entered into application forms.
+ */
+export interface Eligibility {
+  /** Can you work outside your city? */
+  flexibleLocation: Answer;
+  /** Do you have work authorization in the job's country? */
+  workAuthorization: Answer;
+  /** Will you need visa sponsorship to work in the job's country? */
+  needsSponsorship: Answer;
+}
+
+export const noEligibility: Eligibility = {
+  flexibleLocation: "",
+  workAuthorization: "",
+  needsSponsorship: "",
+};
+
 export interface EvidenceIndex {
   model: string;
   digest: string;
@@ -46,11 +67,13 @@ export interface Profile {
   contact: Contact;
   evidence: Evidence[];
   index: EvidenceIndex;
+  eligibility?: Eligibility;
 }
 
 export interface ProfileDraft {
   contact: Contact;
   evidence: Evidence[];
+  eligibility?: Eligibility;
 }
 
 export interface Posting {
@@ -62,12 +85,36 @@ export interface Posting {
 
 export interface Capture {
   url: string;
+  /** Random per-document value kept in the extension's isolated world. */
+  pageMark: string;
   posting: Posting;
 }
 
+export interface Workplace {
+  arrangement: "onsite" | "hybrid" | "remote" | "unspecified";
+  arrangementQuote: string;
+  sponsorship: "offered" | "not_offered" | "unspecified";
+  sponsorshipQuote: string;
+  authorization: "required" | "unspecified";
+  authorizationQuote: string;
+}
+
+export interface EligibilityCheck {
+  topic: "location" | "authorization" | "sponsorship";
+  status: "fit" | "conflict" | "unknown";
+  detail: string;
+  quote?: string;
+}
+
 export interface Analysis {
-  job: Omit<Posting, "text"> & { requirements: Requirement[] };
+  job: Omit<Posting, "text"> & {
+    requirements: Requirement[];
+    workplace?: Workplace;
+  };
   fitScore: number;
+  /** The evidence match before an eligibility conflict caps it. */
+  qualificationScore?: number;
+  eligibility?: EligibilityCheck[];
   matches: { requirement: Requirement; evidenceIds: string[] }[];
   ranks: string[];
   resume?: {
@@ -105,15 +152,25 @@ export interface ResumeSelection extends ResumeCandidate {
   baseName?: string;
 }
 
-interface Requirement {
+export interface Requirement {
   text: string;
   importance: "required" | "preferred";
 }
 
 export interface Target {
   tabId: number;
-  documentId: string;
+  /** Chrome's document ID. Firefox does not report one. */
+  documentId?: string;
+  /** Works in every browser: the page's isolated-world mark at capture. */
+  pageMark: string;
   url: string;
+}
+
+/** One document, the page or a frame inside it, holding a form to fill. */
+export interface FormTarget extends Target {
+  frameId: number;
+  /** The tab's address when the form was found. */
+  topUrl: string;
 }
 
 export interface Review {
@@ -121,6 +178,26 @@ export interface Review {
   profileDigest: string;
   analysis: Analysis;
   resumeSelection?: ResumeSelection;
+}
+
+export interface ApplicationStep {
+  host: string;
+  url: string;
+  filled: string[];
+  at: number;
+}
+
+/**
+ * Progress on one application, kept for the browser session so a form that
+ * spans several steps or pages continues with the same documents.
+ */
+export interface ApplicationProgress {
+  /** The page mark of the analyzed job page, identifying the review. */
+  review: string;
+  tabId: number;
+  selected: string[];
+  coverLetter?: string[];
+  steps: ApplicationStep[];
 }
 
 export interface ResumeFile {
@@ -133,16 +210,57 @@ export interface FillField {
   label: string;
   value: string;
   file: boolean;
+  /** Which document or detail fills the field. */
+  key?: string;
+}
+
+/** The part of an analyzed job a cover letter needs. */
+export interface LetterJob {
+  title: string;
+  organization: string;
+  requirements: Requirement[];
+}
+
+export interface CoverLetterFill {
+  file: ResumeFile;
+  text: string;
+}
+
+/** What one document offers to fill, found without changing anything. */
+export interface FormScan {
+  kind: "scan";
+  url: string;
+  pageMark: string;
+  /** Confidence that the best form here is the application; 0 when none. */
+  score: number;
+  /** Contact fields in the best form that ApplyTally can fill. */
+  fields: string[];
+  resume: boolean;
+  cover: "" | "file" | "text";
+  /** Two forms here look equally like the application. */
+  ambiguous: boolean;
+  /** Origins of visible frames from other sites in this document. */
+  frames: string[];
 }
 
 export type FillAction =
-  | { kind: "review"; url: string; contact: Contact; resume: ResumeFile }
+  | { kind: "scan"; continuing: boolean }
+  | {
+      kind: "review";
+      url: string;
+      contact: Contact;
+      resume: ResumeFile;
+      coverLetter?: CoverLetterFill;
+      /** A later step of an application already in progress. */
+      continuing: boolean;
+    }
   // "check" validates an approval without writing, so billing never precedes
   // a fill that would be refused.
   | { kind: "check"; url: string; token: string }
   | { kind: "approve"; url: string; token: string };
 
 export type FillResult =
+  | FormScan
   | { kind: "review"; token: string; fields: FillField[] }
   | { kind: "ready" }
   | { kind: "filled"; filled: string[]; skipped: string[] }

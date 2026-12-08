@@ -1,4 +1,10 @@
-import type { Contact, Evidence, Kind } from "./contracts.js";
+import type {
+  Answer,
+  Contact,
+  Eligibility,
+  Evidence,
+  Kind,
+} from "./contracts.js";
 
 /** Accepts an HTTPS address without credentials, or nothing. */
 export function httpsLink(value: string, label: string): string {
@@ -71,6 +77,22 @@ export function cleanContact(input: Partial<Record<keyof Contact, unknown>>) {
   };
   if (!contact.name) throw new Error("Enter your name.");
   return contact;
+}
+
+/** Keeps only yes, no or unanswered for each eligibility question. */
+export function cleanEligibility(input: unknown): Eligibility {
+  const value = (input ?? {}) as Record<string, unknown>;
+  const answer = (key: keyof Eligibility): Answer => {
+    const given = value[key] ?? "";
+    if (given !== "" && given !== "yes" && given !== "no")
+      throw new Error("Answer the eligibility questions with yes or no.");
+    return given;
+  };
+  return {
+    flexibleLocation: answer("flexibleLocation"),
+    workAuthorization: answer("workAuthorization"),
+    needsSponsorship: answer("needsSponsorship"),
+  };
 }
 
 const sources = new Set(["manual", "github", "linkedin", "resume"]);

@@ -1777,3 +1777,48 @@ button.stamp:disabled {
     flex-wrap: wrap;
   }
 }
+
+/* Eligibility questions on the website profile page. */
+.profile-page .questions {
+  margin-top: 14px;
+  border-top: 2px solid var(--navy);
+}
+.profile-page .question {
+  margin: 0;
+  padding: 12px 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--navy);
+}
+.profile-page .question legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font: 600 1.08rem/1.25 var(--printed);
+  color: var(--navy);
+}
+.profile-page .question .fine {
+  clear: both;
+  margin-top: 4px;
+}
+.profile-page .choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-top: 8px;
+}
+.profile-page .choice {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  font: 500 1rem var(--printed);
+  letter-spacing: 0.04em;
+  color: var(--navy);
+  cursor: pointer;
+}
+.profile-page .choice input {
+  accent-color: var(--ink);
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}

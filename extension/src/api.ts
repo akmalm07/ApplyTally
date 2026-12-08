@@ -1,4 +1,5 @@
 import { apiBase } from "./config.js";
+import { noEligibility } from "./contracts.js";
 import type {
   AccountSummary,
   Account,
@@ -6,6 +7,7 @@ import type {
   Contact,
   Evidence,
   EvidenceIndex,
+  LetterJob,
   Posting,
   Profile,
   Analysis,
@@ -120,11 +122,34 @@ export const api = {
         evidence: profile.evidence,
         index: profile.index,
         resumes: resumes.map(({ id, evidence }) => ({ id, evidence })),
+        // Answers stay on ApplyTally's server; providers never see them.
+        eligibility: {
+          ...noEligibility,
+          ...profile.eligibility,
+          location: profile.contact.location,
+        },
       })
     ).json();
   },
   async resume(contact: Contact, evidence: Evidence[]): Promise<Blob> {
     return (await request("/resume", { contact, evidence })).blob();
+  },
+  /** Drafts cover letter paragraphs from the job and the chosen evidence. */
+  async coverLetter(job: LetterJob, evidence: Evidence[]): Promise<string[]> {
+    const { paragraphs } = (await (
+      await request("/cover-letter", { job, evidence })
+    ).json()) as { paragraphs: string[] };
+    return paragraphs;
+  },
+  /** Builds a DOCX from the reviewed paragraphs, without any AI provider. */
+  async coverLetterDocument(
+    contact: Contact,
+    job: LetterJob,
+    paragraphs: string[],
+  ): Promise<Blob> {
+    return (
+      await request("/cover-letter/document", { contact, job, paragraphs })
+    ).blob();
   },
   async startEmail(email: string): Promise<void> {
     await request("/auth/email/start", { email });
