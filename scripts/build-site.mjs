@@ -51,6 +51,7 @@ const options = {
   define: {
     "process.env.NODE_ENV": '"production"',
     __API_ORIGIN__: JSON.stringify(api.origin),
+    __BROWSER__: JSON.stringify("chrome"),
   },
 };
 const client = await build({

@@ -17,6 +17,11 @@ import {
   type BillingConfig,
   type BillingHistory,
 } from "./session.js";
+import {
+  chromeMessaging,
+  firefoxBridge,
+  sendToExtension,
+} from "./extension-link.js";
 import { appearance, loadStripe, paymentFonts } from "./stripe.js";
 import { PaymentConfirmation, type Receipt } from "./celebrate.js";
 
@@ -41,16 +46,16 @@ async function signInFromExtension(): Promise<boolean> {
   const error = new Error(
     "Could not sign in from the extension. Open payment settings from ApplyTally again.",
   );
+  // Chrome addresses the extension by ID; Firefox relays without one.
   if (
-    !/^[a-p]{32}$/.test(extension) ||
     !/^[a-f0-9-]{36}$/.test(nonce) ||
-    typeof chrome === "undefined" ||
-    !chrome.runtime?.sendMessage
+    !(firefoxBridge() || (/^[a-p]{32}$/.test(extension) && chromeMessaging()))
   )
     throw error;
-  const credentials = await chrome.runtime
-    .sendMessage(extension, { type: "payment-session", nonce })
-    .catch(() => null);
+  const credentials = (await sendToExtension(extension, {
+    type: "payment-session",
+    nonce,
+  })) as { token?: unknown; email?: unknown } | null | undefined;
   if (
     typeof credentials?.token !== "string" ||
     typeof credentials?.email !== "string"

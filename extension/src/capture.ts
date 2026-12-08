@@ -142,8 +142,12 @@ export function capturePage(): Capture {
   const bytes = new TextEncoder().encode(cleaned);
   const bounded = new TextDecoder().decode(bytes.subarray(0, 24200));
   const jobTitle = text(posting?.title) || title;
+  // Pages cannot read the isolated world, so this value identifies the
+  // document across injections in browsers without document IDs.
+  const world = globalThis as typeof globalThis & { applytallyPage?: string };
   return {
     url: window.location.href,
+    pageMark: (world.applytallyPage ??= crypto.randomUUID()),
     posting: {
       title: jobTitle,
       organization,
