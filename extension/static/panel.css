@@ -802,7 +802,7 @@ details[open] > summary::before {
   margin-top: 8px;
   padding: 7px 9px;
   background: var(--canary-soft);
-  border-left: 3px solid var(--canary);
+  border: 1px solid #e2c53a;
   color: var(--navy);
 }
 .frame-access {
