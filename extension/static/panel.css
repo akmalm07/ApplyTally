@@ -357,7 +357,7 @@ label {
   letter-spacing: 0;
   text-transform: none;
 }
-input:not([type="checkbox"]),
+input:not([type="checkbox"]):not([type="radio"]),
 textarea,
 select {
   width: 100%;
@@ -693,4 +693,149 @@ details[open] > summary::before {
   * {
     transition: none !important;
   }
+}
+
+/* Eligibility questions: a ruled form block with inline answers. */
+.questions {
+  display: grid;
+  gap: 0;
+  margin-top: 10px;
+  border-top: 1px solid var(--navy);
+}
+.question {
+  margin: 0;
+  padding: 10px 0 11px;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+}
+.question legend {
+  float: left;
+  width: 100%;
+  padding: 0;
+  font: 600 1rem/1.25 var(--printed);
+  color: var(--navy);
+}
+.question .fine {
+  clear: both;
+  margin-top: 2px;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 7px;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  font: 500 0.95rem var(--printed);
+  letter-spacing: 0.04em;
+}
+.choice input {
+  accent-color: var(--ink);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+/* Eligibility verdicts: a stamped word beside each topic. */
+.checks {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.check {
+  border-top: 1px solid var(--hair);
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+}
+.check:first-child {
+  border-top: 0;
+}
+.check p + p {
+  margin-top: 3px;
+}
+.check-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font: 500 0.8rem var(--printed);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.verdict {
+  padding: 1px 7px;
+  border: 1.5px solid currentColor;
+  font: 700 0.82rem var(--printed);
+  letter-spacing: 0.08em;
+  color: var(--ink);
+}
+.check.conflict .verdict {
+  color: var(--red);
+}
+.check.unknown .verdict {
+  color: var(--muted);
+  border-style: dashed;
+}
+.quote {
+  font: 0.82rem/1.4 var(--typed);
+}
+
+/* The application block: what the page asks for and what to do. */
+.application,
+.letter {
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px dashed var(--rule);
+}
+.form-summary {
+  margin-top: 5px;
+  font: 0.9rem/1.4 var(--typed);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.notice {
+  margin-top: 8px;
+  padding: 7px 9px;
+  background: var(--canary-soft);
+  border-left: 3px solid var(--canary);
+  color: var(--navy);
+}
+.frame-access {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 9px;
+}
+.steps {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: none;
+}
+.steps li {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0 7px 10px;
+  border-left: 2px solid var(--ink);
+  overflow-wrap: anywhere;
+}
+.steps li + li {
+  margin-top: 4px;
+}
+.steps strong {
+  font: 600 0.92rem var(--printed);
+  letter-spacing: 0.03em;
+}
+.letter label {
+  margin-top: 10px;
+}
+.letter textarea {
+  min-height: 220px;
+  font-size: 0.92rem;
+  line-height: 1.45;
 }

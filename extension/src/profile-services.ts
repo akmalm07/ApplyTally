@@ -1,5 +1,6 @@
 import type {
   Contact,
+  Eligibility,
   Evidence,
   OriginalResume,
   ProfileDraft,
@@ -29,7 +30,11 @@ export interface ProfileServices {
     original: OriginalResume,
   ): Promise<void>;
   /** Indexes and stores the profile. */
-  save(contact: Contact, evidence: Evidence[]): Promise<void>;
+  save(
+    contact: Contact,
+    evidence: Evidence[],
+    eligibility: Eligibility,
+  ): Promise<void>;
   /** Removes the profile and the résumé library. */
   clear(): Promise<void>;
   /** Keeps unsaved edits for the session. */

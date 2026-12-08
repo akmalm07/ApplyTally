@@ -1,7 +1,12 @@
 import { api } from "./api.js";
 import { apiBase, browser } from "./config.js";
 import type { Profile, ProfileDraft } from "./contracts.js";
-import { cleanContact, cleanEvidence, githubHandle } from "./profile-rules.js";
+import {
+  cleanContact,
+  cleanEligibility,
+  cleanEvidence,
+  githubHandle,
+} from "./profile-rules.js";
 import { storeProfile } from "./profile-store.js";
 import { saveImportedResume } from "./resume-library.js";
 import { sessionEmail } from "./session.js";
@@ -186,6 +191,7 @@ async function openProfile(
     profile: profile && {
       contact: profile.contact,
       evidence: profile.evidence,
+      eligibility: profile.eligibility,
     },
     draft: profileDraft,
   };
@@ -259,9 +265,16 @@ async function runProfile(message: ProfileRequest) {
         (message.contact ?? {}) as Record<string, unknown>,
       );
       const evidence = cleanEvidence(message.evidence);
+      // An older website page sends no answers; keep the saved ones.
+      const eligibility =
+        message.eligibility === undefined
+          ? (await chrome.storage.local.get<{ profile?: Profile }>("profile"))
+              .profile?.eligibility
+          : cleanEligibility(message.eligibility);
       await storeProfile({
         contact,
         evidence,
+        ...(eligibility && { eligibility }),
         index: await api.index(evidence),
       });
       return null;
@@ -284,6 +297,7 @@ async function runProfile(message: ProfileRequest) {
           website: text(contact.website ?? "", 500),
         },
         evidence: cleanEvidence(draft.evidence, true),
+        eligibility: cleanEligibility(draft.eligibility),
       };
       await chrome.storage.session.set({ profileDraft });
       return null;

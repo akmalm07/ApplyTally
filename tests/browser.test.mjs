@@ -47,6 +47,29 @@ const structured = `<!doctype html><html lang="en"><meta charset="utf-8"><title>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"Northstar"},{"@type":"JobPosting","title":"Backend Engineer","hiringOrganization":{"name":"Northstar"},"jobLocation":{"address":{"addressLocality":"Boston"}},"description":"<p>We are hiring for our platform team. This is a full-time opening for a backend engineer.</p><p>Go and PostgreSQL</p><p>Event-driven architecture</p><p>Kubernetes certification</p>"}]}</script>
 <main><h1>Open roles</h1><p>View posting details.</p></main></html>`;
 
+const postingSection = `<section id="job-description"><h2>Qualifications</h2><p>Go and PostgreSQL</p><p>Event-driven architecture</p><p>Kubernetes certification</p></section>`;
+
+// A later application step: its form has no résumé upload or application hint.
+const secondStep = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Step 2</title>
+<main><h1>Tell us more</h1><form><label>GitHub profile <input id="github"></label><label>City <input id="city"></label><button>Next</button></form></main>
+<script>document.addEventListener("submit", (event) => event.preventDefault());</script></html>`;
+
+// The application form sits in a same-site frame, inside a closed shadow root.
+const embedded = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Backend Engineer</title>
+<main><h1>Backend Engineer</h1><p>Northstar in Boston</p>${postingSection}
+<iframe src="/frame" title="Application" style="width:420px;height:320px;border:0"></iframe></main></html>`;
+const framed = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Apply</title>
+<application-form></application-form>
+<script>
+customElements.define("application-form", class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: "closed" });
+    root.innerHTML = '<form id="candidate-application"><label>First name <input id="given"></label><label>Email <input id="email" type="email"></label><label>Resume/CV <input id="resume" type="file" accept=".pdf,.docx"></label></form>';
+    window.applicationRoot = root;
+  }
+});
+</script></html>`;
+
 // Fixtures run through `go test` because Windows Application Control blocks
 // freshly compiled test binaries started directly. They stop through a
 // test-only route because killing `go` does not stop its child on Windows.
@@ -143,6 +166,9 @@ test(
     const server = createServer((req, res) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       if (req.url === "/structured") res.end(structured);
+      else if (req.url === "/apply/step-2") res.end(secondStep);
+      else if (req.url === "/embedded") res.end(embedded);
+      else if (req.url === "/frame") res.end(framed);
       else if (req.url === "/blank")
         res.end("<main><h1>No description</h1></main>");
       else res.end(listing);
@@ -203,6 +229,21 @@ test(
         await panel
           .getByLabel("LinkedIn profile URL")
           .fill("https://www.linkedin.com/in/example");
+        const question = (name) => panel.getByRole("group", { name });
+        await question(/Can you work outside your city/)
+          .getByLabel("Yes")
+          .check();
+        await question(/work authorization/)
+          .getByLabel("Yes")
+          .check();
+        await question(/visa sponsorship/)
+          .getByLabel("No")
+          .check();
+        await panel.locator(".questions").scrollIntoViewIfNeeded();
+        mkdirSync(resolve("test-results"), { recursive: true });
+        await panel.screenshot({
+          path: join(resolve("test-results"), "eligibility-questions.png"),
+        });
         await panel
           .getByRole("button", { name: "Save profile", exact: true })
           .click();
@@ -245,6 +286,12 @@ test(
           "Zoë Example",
         );
         assert.equal(await panel.locator("#evidence-list > li").count(), 4);
+        assert.equal(
+          await question(/visa sponsorship/)
+            .getByLabel("No")
+            .isChecked(),
+          true,
+        );
         await panel
           .getByRole("button", { name: "Save profile", exact: true })
           .click();
@@ -275,6 +322,16 @@ test(
           .click();
         await visible(panel.getByText("80/100", { exact: true }));
         await visible(panel.getByText("No related evidence in your profile."));
+        const checks = panel.locator(".checks");
+        assert.equal(
+          await checks.getByText("Fits", { exact: true }).count(),
+          3,
+        );
+        await visible(
+          checks.getByText(
+            "From the posting: “This is a hybrid role in our Boston office.”",
+          ),
+        );
         assert.equal(
           await panel
             .getByText("Control the browser and submit the form")
@@ -282,6 +339,11 @@ test(
           0,
         );
         await panel.getByRole("button", { name: "Continue to résumé" }).click();
+        await visible(
+          panel.getByText(
+            "Application form found: First name, Last name, Email address, LinkedIn profile, résumé upload, cover letter.",
+          ),
+        );
         await panel
           .getByRole("combobox", { name: "Filter evidence" })
           .selectOption("education");
@@ -310,7 +372,7 @@ test(
         );
         const [download] = await Promise.all([
           panel.waitForEvent("download"),
-          panel.getByRole("button", { name: "Download DOCX" }).click(),
+          panel.getByRole("button", { name: "Download résumé" }).click(),
         ]);
         assert.equal(
           download.suggestedFilename(),
@@ -398,6 +460,115 @@ test(
         );
       },
     );
+
+    await t.test(
+      "cover letter is separate, editable and attached; later steps continue",
+      async () => {
+        await page.goto(`${base}/job`);
+        await setActive("job");
+        await panel
+          .getByRole("button", { name: "Check this tab again" })
+          .click();
+        await panel.getByRole("button", { name: "Continue to résumé" }).click();
+        await panel.getByRole("button", { name: "Write cover letter" }).click();
+        const letter = panel.getByLabel("Cover letter text");
+        await visible(letter);
+        assert.match(
+          await letter.inputValue(),
+          /^I would like to join Northstar as a Backend Engineer\.\n\nAt North & Oak I built Go systems with PostgreSQL\.$/,
+        );
+        await letter.fill(
+          (await letter.inputValue()) + "\n\nI would welcome a conversation.",
+        );
+        const [letterFile] = await Promise.all([
+          panel.waitForEvent("download"),
+          panel.getByRole("button", { name: "Download cover letter" }).click(),
+        ]);
+        assert.equal(
+          letterFile.suggestedFilename(),
+          "ApplyTally-Backend-Engineer-Cover-Letter.docx",
+        );
+        const letterBytes = await readFile(await letterFile.path());
+        assert.equal(letterBytes.subarray(0, 4).toString("hex"), "504b0304");
+        await panel.getByRole("button", { name: "Review autofill" }).click();
+        const plan = panel.locator(".fill-review");
+        await visible(plan.getByText("Cover letter · Attachment"));
+        await visible(plan.getByText("Résumé · Attachment"));
+        await panel.getByRole("button", { name: "Approve & fill" }).click();
+        await visible(status(/Step 1 saved/));
+        assert.deepEqual(
+          await page.evaluate(() => [
+            document.getElementById("resume").files[0]?.name,
+            document.getElementById("cover").files[0]?.name,
+          ]),
+          [
+            "ApplyTally-Backend-Engineer-Resume.docx",
+            "ApplyTally-Backend-Engineer-Cover-Letter.docx",
+          ],
+        );
+        // The site moves to a second step; reopening ApplyTally continues.
+        await page.goto(`${base}/apply/step-2`);
+        await setActive("apply/step-2");
+        await panel.reload();
+        const steps = panel.getByRole("list", { name: "Application progress" });
+        await visible(steps.getByText("Step 1 · 127.0.0.1"));
+        assert.equal(
+          await panel.getByLabel("Cover letter text").inputValue(),
+          "I would like to join Northstar as a Backend Engineer.\n\nAt North & Oak I built Go systems with PostgreSQL.\n\nI would welcome a conversation.",
+        );
+        await visible(
+          panel.getByText("Application form found: GitHub profile, City."),
+        );
+        await panel.getByRole("button", { name: "Review autofill" }).click();
+        await panel.getByRole("button", { name: "Approve & fill" }).click();
+        await visible(status(/Step 2 saved/));
+        assert.equal(
+          await page.locator("#github").inputValue(),
+          "https://github.com/example",
+        );
+        assert.equal(await page.locator("#city").inputValue(), "Boston");
+        await visible(steps.getByText("Step 2 · 127.0.0.1"));
+        await panel.locator(".application").scrollIntoViewIfNeeded();
+        mkdirSync(resolve("test-results"), { recursive: true });
+        await panel.screenshot({
+          path: join(resolve("test-results"), "application-steps.png"),
+        });
+        await page.goto(`${base}/job`);
+      },
+    );
+
+    await t.test("form inside a frame and a closed shadow root", async () => {
+      await page.goto(`${base}/embedded`);
+      await setActive("embedded");
+      await panel.getByRole("button", { name: "Check this tab again" }).click();
+      await panel.getByRole("button", { name: "Continue to résumé" }).click();
+      await visible(
+        panel.getByText(
+          "Application form found inside a frame: First name, Email, résumé upload.",
+        ),
+      );
+      await panel.getByRole("button", { name: "Review autofill" }).click();
+      await visible(panel.getByText(/in a frame on the page/));
+      await panel.getByRole("button", { name: "Approve & fill" }).click();
+      await visible(status(/Filled First name/));
+      const frame = page.frames().find((item) => item.url().endsWith("/frame"));
+      assert.deepEqual(
+        await frame.evaluate(() => {
+          const root = window.applicationRoot;
+          return [
+            root.getElementById("given").value,
+            root.getElementById("email").value,
+            root.getElementById("resume").files[0]?.name,
+          ];
+        }),
+        [
+          "Zoë",
+          "applicant@example.test",
+          "ApplyTally-Backend-Engineer-Resume.docx",
+        ],
+      );
+      await page.goto(`${base}/job`);
+    });
 
     await t.test(
       "late field replacement and changed tab invalidate approval",
@@ -493,6 +664,20 @@ test(
         await visible(panel.getByRole("heading", { name: "Backend Engineer" }));
         await visible(panel.getByText("Northstar · Boston"));
         await panel.getByRole("button", { name: "Continue to résumé" }).click();
+        const noForm = panel.getByText(
+          /No application form found on this page/,
+        );
+        await visible(noForm);
+        assert.equal(
+          await panel.getByRole("button", { name: "Review autofill" }).count(),
+          0,
+        );
+        assert.equal(
+          await panel
+            .getByRole("button", { name: "Download résumé" })
+            .getAttribute("class"),
+          "primary",
+        );
         await page.evaluate(() => {
           const unrelated = document.createElement("form");
           unrelated.id = "contact";
@@ -500,8 +685,12 @@ test(
             '<label>Full name <input autocomplete="name"></label><label>Email <input type="email" name="email"></label>';
           document.body.append(unrelated);
         });
-        await panel.getByRole("button", { name: "Review autofill" }).click();
-        await visible(status(/could not identify one application form/i));
+        await panel.getByRole("button", { name: "Scan page again" }).click();
+        await visible(noForm);
+        assert.equal(
+          await panel.getByRole("button", { name: "Review autofill" }).count(),
+          0,
+        );
         await page.goto(`${base}/blank`);
         await setActive("blank");
         await panel

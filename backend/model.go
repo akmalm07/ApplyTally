@@ -65,6 +65,7 @@ type Job struct {
 	Organization string        `json:"organization"`
 	Location     string        `json:"location"`
 	Requirements []Requirement `json:"requirements"`
+	Workplace    Workplace     `json:"workplace"`
 }
 
 type Match struct {
@@ -73,11 +74,14 @@ type Match struct {
 }
 
 type Analysis struct {
-	Job      Job                   `json:"job"`
-	FitScore int                   `json:"fitScore"`
-	Matches  []Match               `json:"matches"`
-	Ranks    []string              `json:"ranks"`
-	Resume   *ResumeRecommendation `json:"resume,omitempty"`
+	Job      Job `json:"job"`
+	FitScore int `json:"fitScore"`
+	// QualificationScore is the evidence match before eligibility conflicts cap it.
+	QualificationScore int                   `json:"qualificationScore"`
+	Eligibility        []EligibilityCheck    `json:"eligibility"`
+	Matches            []Match               `json:"matches"`
+	Ranks              []string              `json:"ranks"`
+	Resume             *ResumeRecommendation `json:"resume,omitempty"`
 }
 
 var validID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,64}$")
