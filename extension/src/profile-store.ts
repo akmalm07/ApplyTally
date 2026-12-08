@@ -11,7 +11,11 @@ export async function storeProfile(next: Profile | undefined) {
     await clearResumeLibrary();
   }
   // A saved profile replaces any unsaved draft and the current job review.
-  await chrome.storage.session.remove(["review", "profileDraft"]);
+  await chrome.storage.session.remove([
+    "review",
+    "profileDraft",
+    "application",
+  ]);
 }
 
 /** Profile services that work directly in the extension. */
@@ -24,10 +28,11 @@ export function localProfileServices(
     resumeSuggestions: (input) => api.resumeSuggestions(input),
     saveResume: (name, evidence, original) =>
       saveImportedResume(name, evidence, original),
-    async save(contact, evidence) {
+    async save(contact, evidence, eligibility) {
       const next: Profile = {
         contact,
         evidence,
+        eligibility,
         index: await api.index(evidence),
       };
       await storeProfile(next);

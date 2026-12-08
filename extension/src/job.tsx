@@ -1,22 +1,34 @@
 import { api } from "./api.js";
+import {
+  activePage,
+  allowFrames,
+  applyToForm,
+  changedPage,
+  loadProgress,
+  saveProgress,
+  scanForms,
+  type PageForms,
+} from "./application.js";
 import { capturePage } from "./capture.js";
 import {
   kinds,
+  type ApplicationProgress,
+  type EligibilityCheck,
   type Evidence,
-  type FillAction,
   type FillResult,
+  type FormTarget,
+  type LetterJob,
   type Profile,
   type ResumeFile,
   type Review,
   type Target,
 } from "./contracts.js";
-import { fillPage } from "./fill.js";
 import {
   chooseResume,
   loadResumeLibrary,
   saveDownload,
 } from "./resume-library.js";
-import { Fragment, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActivity } from "./ui.js";
 
 export type Tier = "autofill" | "tailored";
@@ -24,32 +36,6 @@ export type Tier = "autofill" | "tailored";
 const maxSelected = 8;
 const docxMime =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const changedPage =
-  "This job page changed. Check fit again from the tab where you want to apply.";
-
-async function activePage(): Promise<chrome.tabs.Tab> {
-  const [tab] = await chrome.tabs.query({
-    active: true,
-    lastFocusedWindow: true,
-  });
-  if (tab?.id == null || !tab.url)
-    throw new Error(
-      "Open a job in your browser and reopen ApplyTally from the toolbar.",
-    );
-  const url = new URL(tab.url);
-  if (
-    url.protocol !== "https:" &&
-    !(
-      url.protocol === "http:" &&
-      ["localhost", "127.0.0.1"].includes(url.hostname)
-    )
-  ) {
-    throw new Error(
-      "Open a job posting on an HTTPS website and reopen ApplyTally.",
-    );
-  }
-  return tab;
-}
 
 async function pageSnapshot() {
   const tab = await activePage();
@@ -77,50 +63,72 @@ async function pageSnapshot() {
   throw new Error(changedPage);
 }
 
-async function applyToTarget(
-  target: Target,
-  action: FillAction,
-): Promise<FillResult> {
-  const tab = await activePage();
-  if (tab.id !== target.tabId || tab.url !== target.url)
-    throw new Error(changedPage);
-  let result: FillResult | undefined;
-  try {
-    [result] = (
-      await chrome.scripting.executeScript({
-        target: target.documentId
-          ? { tabId: target.tabId, documentIds: [target.documentId] }
-          : { tabId: target.tabId },
-        func: fillPage,
-        args: [action, target.pageMark],
-        world: "ISOLATED",
-      })
-    ).map((output) => output.result);
-  } catch {
-    throw new Error(changedPage);
-  }
-  if (!result) throw new Error(changedPage);
-  if (result.kind === "error") throw new Error(result.message);
-  return result;
-}
-
-function filename(job: string): string {
+function filename(job: string, document: "Resume" | "Cover-Letter"): string {
   const role = job
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
     .replace(/[^a-zA-Z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 60);
-  return role ? `ApplyTally-${role}-Resume.docx` : "ApplyTally-Resume.docx";
+  return role
+    ? `ApplyTally-${role}-${document}.docx`
+    : `ApplyTally-${document}.docx`;
 }
 
 async function asUpload(blob: Blob, name: string): Promise<ResumeFile> {
   if (blob.type !== docxMime || blob.size === 0 || blob.size > 150000)
-    throw new Error("The résumé file could not be prepared.");
+    throw new Error("The document could not be prepared.");
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return { base64: btoa(binary), mime: docxMime, name };
+}
+
+const topics: Record<EligibilityCheck["topic"], string> = {
+  location: "Location",
+  authorization: "Work authorization",
+  sponsorship: "Visa sponsorship",
+};
+const verdicts: Record<EligibilityCheck["status"], string> = {
+  fit: "Fits",
+  conflict: "Doesn’t fit",
+  unknown: "Unclear",
+};
+
+function Eligibility({
+  checks,
+  showProfile,
+}: {
+  checks: EligibilityCheck[];
+  showProfile: () => void;
+}) {
+  const unanswered = checks.some((check) =>
+    check.detail.startsWith("Answer this in your profile"),
+  );
+  return (
+    <section className="section" aria-labelledby="eligibility-title">
+      <h2 id="eligibility-title">Is this job for you?</h2>
+      <ul className="checks">
+        {checks.map((check) => (
+          <li key={check.topic} className={`check ${check.status}`}>
+            <p className="check-head">
+              <span>{topics[check.topic]}</span>
+              <strong className="verdict">{verdicts[check.status]}</strong>
+            </p>
+            <p>{check.detail}</p>
+            {check.quote && (
+              <p className="fine quote">From the posting: “{check.quote}”</p>
+            )}
+          </li>
+        ))}
+      </ul>
+      {unanswered && (
+        <button type="button" className="quiet" onClick={showProfile}>
+          Answer in your profile
+        </button>
+      )}
+    </section>
+  );
 }
 
 export function JobView({
@@ -140,6 +148,14 @@ export function JobView({
   const [review, setReview] = useState(initialReview);
   const [editing, setEditing] = useState(false);
   const [revision, setRevision] = useState(0);
+
+  // An application already under way opens where the applicant left it.
+  useEffect(() => {
+    if (!initialReview) return;
+    void loadProgress(initialReview).then((progress) => {
+      if (progress?.steps.length || progress?.coverLetter) setEditing(true);
+    });
+  }, [initialReview]);
 
   function analyze() {
     if (!profile) return;
@@ -212,6 +228,7 @@ export function JobView({
     .filter(Boolean)
     .join(" · ");
   const items = new Map(profile.evidence.map((item) => [item.id, item]));
+  const qualification = analysis.qualificationScore ?? analysis.fitScore;
   return (
     <>
       <h1>{analysis.job.title}</h1>
@@ -228,8 +245,15 @@ export function JobView({
           value={analysis.fitScore}
           aria-label="Profile fit score"
         />
-        <p className="fine">Based on the experience in your profile.</p>
+        <p className="fine">
+          {qualification !== analysis.fitScore
+            ? `Limited because this job conflicts with your answers below. Your qualifications alone score ${qualification}/100.`
+            : "Based on the experience in your profile."}
+        </p>
       </div>
+      {analysis.eligibility && (
+        <Eligibility checks={analysis.eligibility} showProfile={showProfile} />
+      )}
       {analysis.resume && resumeSelection && (
         <section className="section version">
           <h2>
@@ -307,6 +331,40 @@ export function JobView({
   );
 }
 
+type Approval = {
+  result: Extract<FillResult, { kind: "review" }>;
+  target: FormTarget;
+  letter: boolean;
+  elsewhere: boolean;
+  host: string;
+};
+
+function paragraphsOf(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((part) => part.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+function formSummary(forms: PageForms | undefined, scanning: boolean) {
+  if (scanning && !forms) return "Looking for an application form…";
+  if (!forms) return "";
+  if (forms.ambiguous)
+    return "More than one form on this page could be the application. Download your résumé and fill in the form yourself.";
+  const scan = forms.best?.scan;
+  if (!scan)
+    return "No application form found on this page. Download your résumé and upload it where the site asks for it.";
+  const parts = [
+    ...scan.fields,
+    ...(scan.resume ? ["résumé upload"] : []),
+    ...(scan.cover ? ["cover letter"] : []),
+  ];
+  if (!scan.fields.length && scan.resume && !scan.cover)
+    return "This page asks for a résumé upload.";
+  const where = forms.best!.target.frameId === 0 ? "" : " inside a frame";
+  return `Application form found${where}: ${parts.join(", ")}.`;
+}
+
 function ResumeReview({
   profile,
   review,
@@ -327,9 +385,13 @@ function ResumeReview({
       ),
   );
   const [filter, setFilter] = useState("");
-  const [approval, setApproval] =
-    useState<Extract<FillResult, { kind: "review" }>>();
-  const approvalRef = useRef<typeof approval>(undefined);
+  const [letter, setLetter] = useState("");
+  const [progress, setProgress] = useState<ApplicationProgress>();
+  const [forms, setForms] = useState<PageForms>();
+  const [scanning, setScanning] = useState(true);
+  const [scanError, setScanError] = useState("");
+  const [approval, setApprovalState] = useState<Approval>();
+  const approvalRef = useRef<Approval>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
   const approvalPanel = useRef<HTMLElement>(null);
   useLayoutEffect(() => heading.current?.focus(), []);
@@ -337,9 +399,72 @@ function ResumeReview({
     if (approval) approvalPanel.current?.scrollIntoView({ block: "nearest" });
   }, [approval]);
 
-  function showApproval(next?: typeof approval) {
+  const continuing = !!progress?.steps.length;
+  const letterJob: LetterJob = {
+    title: analysis.job.title,
+    organization: analysis.job.organization,
+    requirements: analysis.job.requirements,
+  };
+
+  // Restore an application in progress, then look for the form quietly so
+  // the actions match what the page asks for.
+  useEffect(() => {
+    let live = true;
+    void loadProgress(review).then((saved) => {
+      if (!live) return;
+      if (saved) {
+        setProgress(saved);
+        setSelected(new Set(saved.selected));
+        setLetter(saved.coverLetter?.join("\n\n") ?? "");
+      }
+      // A failed scan is shown in the application block.
+      rescan(!!saved?.steps.length, () => live).catch(() => undefined);
+    });
+    return () => {
+      live = false;
+    };
+    // The review is fixed for this component's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function rescan(next = continuing, live = () => true) {
+    setScanning(true);
+    try {
+      const found = await scanForms(review, next);
+      if (!live()) return found;
+      setForms(found);
+      setScanError("");
+      return found;
+    } catch (error) {
+      if (live()) {
+        setForms(undefined);
+        setScanError(
+          error instanceof Error ? error.message : "Could not read this tab.",
+        );
+      }
+      throw error;
+    } finally {
+      if (live()) setScanning(false);
+    }
+  }
+
+  async function remember(change: Partial<ApplicationProgress>) {
+    const next: ApplicationProgress = {
+      review: target.pageMark,
+      tabId: target.tabId,
+      selected: [...selected],
+      steps: [],
+      ...progress,
+      ...change,
+    };
+    setProgress(next);
+    await saveProgress(next);
+    return next;
+  }
+
+  function showApproval(next?: Approval) {
     approvalRef.current = next;
-    setApproval(next);
+    setApprovalState(next);
   }
 
   const limit = Math.max(maxSelected, resumeSelection?.evidence.length ?? 0);
@@ -361,6 +486,10 @@ function ResumeReview({
       !filter ||
       (filter === "matched" ? ranked.has(item.id) : filter === item.kind),
   );
+  const paragraphs = paragraphsOf(letter);
+  const scan = forms && !forms.ambiguous ? forms.best?.scan : undefined;
+  const canFill = !!scan;
+  const uploadOnly = !!scan && !scan.fields.length && !scan.cover;
 
   function select(id: string, checked: boolean) {
     if (checked && !selected.has(id) && selected.size >= limit) {
@@ -373,6 +502,7 @@ function ResumeReview({
     setSelected(next);
     showApproval();
     status();
+    if (progress) void remember({ selected: [...next] });
   }
 
   function download() {
@@ -384,26 +514,105 @@ function ResumeReview({
       const charge = resumeSelection?.tailored
         ? await bill(review, "tailored")
         : "";
-      saveDownload(file, filename(analysis.job.title));
+      saveDownload(file, filename(analysis.job.title, "Resume"));
       status(["Résumé downloaded.", charge].filter(Boolean).join(" "));
+    });
+  }
+
+  function writeLetter() {
+    void perform("Writing your cover letter…", async () => {
+      const drafted = await api.coverLetter(letterJob, included);
+      // A cover letter is tailored to this job, so it counts as tailoring.
+      const charge = await bill(review, "tailored");
+      setLetter(drafted.join("\n\n"));
+      showApproval();
+      await remember({ coverLetter: drafted, selected: [...selected] });
+      status(
+        [
+          "Cover letter written from your selected entries. Read and edit it before you use it.",
+          charge,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    });
+  }
+
+  function keepLetter() {
+    if (paragraphs.length) void remember({ coverLetter: paragraphs });
+  }
+
+  function downloadLetter() {
+    void perform("Preparing your cover letter…", async () => {
+      const file = await api.coverLetterDocument(
+        profile.contact,
+        letterJob,
+        paragraphs,
+      );
+      if (file.type !== docxMime)
+        throw new Error("The cover letter could not be prepared.");
+      saveDownload(file, filename(analysis.job.title, "Cover-Letter"));
+      status("Cover letter downloaded.");
+    });
+  }
+
+  function requestFrames() {
+    if (!forms?.blocked.length) return;
+    // The browser asks the applicant; this must start from the click.
+    const asked = allowFrames(forms.blocked);
+    void perform("Waiting for your permission…", async () => {
+      if (!(await asked))
+        throw new Error(
+          "ApplyTally can’t fill a form inside that frame without access. You can still download your documents.",
+        );
+      await rescan();
+      status("Access allowed. ApplyTally checked the form again.");
     });
   }
 
   function reviewForm() {
     void perform("Checking the application form…", async () => {
+      const found = await rescan();
+      if (!found.best || found.ambiguous)
+        throw new Error(
+          "Could not identify one application form. You can download the résumé and enter your details manually.",
+        );
+      const { target: form, scan: fields } = found.best;
       const resume = await asUpload(
         await api.resume(profile.contact, included),
-        filename(analysis.job.title),
+        filename(analysis.job.title, "Resume"),
       );
-      const result = await applyToTarget(target, {
+      const withLetter = !!fields.cover && paragraphs.length > 0;
+      const coverLetter = withLetter
+        ? {
+            file: await asUpload(
+              await api.coverLetterDocument(
+                profile.contact,
+                letterJob,
+                paragraphs,
+              ),
+              filename(analysis.job.title, "Cover-Letter"),
+            ),
+            text: paragraphs.join("\n\n"),
+          }
+        : undefined;
+      const result = await applyToForm(form, {
         kind: "review",
-        url: target.url,
+        url: form.url,
         contact: profile.contact,
         resume,
+        coverLetter,
+        continuing,
       });
       if (result.kind !== "review")
         throw new Error("Could not prepare the application review.");
-      showApproval(result);
+      showApproval({
+        result,
+        target: form,
+        letter: withLetter,
+        elsewhere: !found.sameDocument,
+        host: new URL(form.url).hostname,
+      });
       status("Review the fields before applying them.");
     });
   }
@@ -413,24 +622,38 @@ function ResumeReview({
     void perform("Filling approved fields…", async () => {
       if (approvalRef.current !== approval)
         throw new Error("The résumé selection changed. Review autofill again.");
+      const { target: form, result } = approval;
       // Consume approval and recheck the document and form before billing.
       showApproval();
-      await applyToTarget(target, {
+      await applyToForm(form, {
         kind: "check",
-        url: target.url,
-        token: approval.token,
+        url: form.url,
+        token: result.token,
       });
       const charge = await bill(
         review,
-        resumeSelection?.tailored ? "tailored" : "autofill",
+        resumeSelection?.tailored || approval.letter ? "tailored" : "autofill",
       );
-      const filled = await applyToTarget(target, {
+      const filled = await applyToForm(form, {
         kind: "approve",
-        url: target.url,
-        token: approval.token,
+        url: form.url,
+        token: result.token,
       });
       if (filled.kind !== "filled")
         throw new Error("Could not finish filling the form.");
+      const saved = await remember({
+        selected: [...selected],
+        ...(paragraphs.length && { coverLetter: paragraphs }),
+        steps: [
+          ...(progress?.steps ?? []),
+          {
+            host: approval.host,
+            url: form.url,
+            filled: filled.filled,
+            at: Date.now(),
+          },
+        ].slice(-12),
+      });
       status(
         [
           filled.filled.length
@@ -439,6 +662,7 @@ function ResumeReview({
           filled.skipped.length
             ? `Review ${filled.skipped.join(", ")} manually.`
             : "",
+          `Step ${saved.steps.length} saved. If the application continues on another step, open ApplyTally there to fill it.`,
           "Review the application before submitting.",
           charge,
         ]
@@ -497,37 +721,166 @@ function ResumeReview({
         )}
       </ul>
       <ResumePreview profile={profile} included={included} />
-      <div className="actions">
-        <button
-          type="button"
-          className="primary"
-          disabled={!selected.size}
-          onClick={reviewForm}
-        >
-          Review autofill
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          disabled={!selected.size}
-          onClick={download}
-        >
-          Download DOCX
-        </button>
-      </div>
+
+      <section className="application" aria-labelledby="application-heading">
+        <h3 id="application-heading">This application</h3>
+        <p className="form-summary" aria-live="polite">
+          {scanError || formSummary(forms, scanning)}
+        </p>
+        {forms && !forms.sameDocument && !continuing && (
+          <p className="fine notice">
+            This tab no longer shows the job you checked. Fill it only if it is
+            the application for {analysis.job.title}.
+          </p>
+        )}
+        {!!forms?.blocked.length && (
+          <div className="frame-access">
+            <p className="fine">
+              The form may be inside a frame from{" "}
+              {forms.blocked
+                .map((origin) => new URL(origin).hostname)
+                .join(", ")}
+              . ApplyTally needs your permission to read and fill it.
+            </p>
+            <button
+              type="button"
+              className="secondary compact"
+              onClick={requestFrames}
+            >
+              Allow access to{" "}
+              {forms.blocked
+                .map((origin) => new URL(origin).hostname)
+                .join(", ")}
+            </button>
+          </div>
+        )}
+        {progress && progress.steps.length > 0 && (
+          <ol className="steps" aria-label="Application progress">
+            {progress.steps.map((step, index) => (
+              <li key={index}>
+                <strong>
+                  Step {index + 1} · {step.host}
+                </strong>
+                <span className="fine">
+                  {step.filled.length
+                    ? `Filled ${step.filled.join(", ")}`
+                    : "Nothing filled"}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <div className="actions">
+          {canFill && (
+            <button
+              type="button"
+              className="primary"
+              disabled={!selected.size}
+              onClick={reviewForm}
+            >
+              {uploadOnly ? "Review résumé upload" : "Review autofill"}
+            </button>
+          )}
+          <button
+            type="button"
+            className={canFill ? "secondary" : "primary"}
+            disabled={!selected.size}
+            onClick={download}
+          >
+            Download résumé
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            onClick={() => {
+              void rescan().catch(() => undefined);
+            }}
+          >
+            Scan page again
+          </button>
+        </div>
+      </section>
+
+      <section className="letter" aria-labelledby="letter-heading">
+        <h3 id="letter-heading">Cover letter</h3>
+        <p className="fine">
+          {scan?.cover ? "This application asks for a cover letter. " : ""}A
+          cover letter is separate from your résumé. ApplyTally writes it from
+          the entries you selected, for this job, and counts it as a tailored
+          application.
+        </p>
+        {letter ? (
+          <>
+            <label>
+              Cover letter text
+              <textarea
+                rows={12}
+                value={letter}
+                onChange={(event) => {
+                  setLetter(event.currentTarget.value);
+                  showApproval();
+                }}
+                onBlur={keepLetter}
+                maxLength={6500}
+              />
+            </label>
+            <div className="actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={!paragraphs.length}
+                onClick={downloadLetter}
+              >
+                Download cover letter
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                disabled={!selected.size}
+                onClick={writeLetter}
+              >
+                Write it again
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="actions">
+            <button
+              type="button"
+              className={scan?.cover ? "primary" : "secondary"}
+              disabled={!selected.size}
+              onClick={writeLetter}
+            >
+              Write cover letter
+            </button>
+          </div>
+        )}
+      </section>
+
       <div>
         {approval && (
           <section className="fill-review" ref={approvalPanel}>
             <h2>Approve application autofill</h2>
             <p className="fine">
-              These details will be entered on the job page. You submit the
-              application.
+              These details will be entered on {approval.host}
+              {approval.target.frameId === 0 ? "" : " in a frame on the page"}.
+              You submit the application.
             </p>
+            {approval.elsewhere && !continuing && (
+              <p className="fine notice">
+                This is not the job page you checked. Approve only if it is the
+                application for {analysis.job.title}.
+              </p>
+            )}
             <ul className="fill-list">
-              {approval.fields.map((field, index) => (
+              {approval.result.fields.map((field, index) => (
                 <li key={index}>
                   <strong>
-                    {field.file ? `${field.label} · Attachment` : field.label}
+                    {field.key === "letter"
+                      ? `${field.label} · Text`
+                      : field.file
+                        ? `${field.label} · Attachment`
+                        : field.label}
                   </strong>
                   <span>{field.value}</span>
                 </li>
@@ -638,6 +991,13 @@ export async function restoreReview(
       )
         return stored;
     }
+    // A later step of an application already filled in this tab keeps the
+    // review, so the same documents and billing apply.
+    if (
+      tab.id === stored.target.tabId &&
+      (await loadProgress(stored))?.steps.length
+    )
+      return stored;
   } catch {
     // The applicant may open the extension when a non-web tab is active.
   }

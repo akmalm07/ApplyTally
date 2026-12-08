@@ -51,13 +51,18 @@ export function Privacy() {
         <ul>
           <li>
             Your profile: contact details, experience, education, projects,
-            skills and their sources.
+            skills and their sources, and your optional answers about working
+            outside your city, work authorization and visa sponsorship.
           </li>
           <li>
             The search index built from that profile, and up to 12 named résumé
             versions.
           </li>
-          <li>The current job review, kept only for the browser session.</li>
+          <li>
+            The current job review and the progress of the application you are
+            filling, including a cover letter, kept only for the browser
+            session.
+          </li>
         </ul>
         <p>
           <strong>Clear profile</strong> in the extension deletes the saved
@@ -91,8 +96,10 @@ export function Privacy() {
         <ul>
           <li>
             <strong>OpenAI</strong> receives the evidence you save, to build the
-            search index; the visible job text, to read the posting; and résumé
-            text you choose to import.
+            search index; the visible job text, to read the posting; résumé text
+            you choose to import; and, when you ask for a cover letter, the
+            job&rsquo;s requirements and the entries you selected. Your contact
+            details and eligibility answers are not sent.
           </li>
           <li>
             <strong>TypeSafe (Jev)</strong> receives the job’s requirements and
@@ -114,8 +121,10 @@ export function Privacy() {
         <p>
           Review each provider’s policy before saving personal information in
           evidence text. ApplyTally does not read form fields you have typed
-          into on job pages, and it never fills passwords, consent boxes or
-          demographic questions.
+          into on job pages, and it never fills passwords, consent boxes,
+          demographic, work authorization or visa questions. Your eligibility
+          answers reach ApplyTally&rsquo;s server only with a fit check, to
+          compare them with the posting, and are not stored there.
         </p>
         <h2>Download or delete your account</h2>
         <p>

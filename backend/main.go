@@ -165,6 +165,8 @@ func build(s *server) http.Handler {
 	mux.HandleFunc("POST /v1/index", guard(s.index))
 	mux.HandleFunc("POST /v1/analyze", guard(s.analyze))
 	mux.HandleFunc("POST /v1/resume", guard(s.resume))
+	mux.HandleFunc("POST /v1/cover-letter", guard(s.coverLetter))
+	mux.HandleFunc("POST /v1/cover-letter/document", guard(s.coverLetterDocument))
 	if s.cloud != nil {
 		s.cloud.routes(mux)
 	}
@@ -293,12 +295,17 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Page     Page
-		Evidence []Evidence
-		Index    Index
-		Resumes  []ResumeCandidate
+		Page        Page
+		Evidence    []Evidence
+		Index       Index
+		Resumes     []ResumeCandidate
+		Eligibility Eligibility
 	}
 	if !decode(w, r, &input, 1500000) {
+		return
+	}
+	if err := validateEligibility(input.Eligibility); err != nil {
+		writeError(w, http.StatusBadRequest, err)
 		return
 	}
 	if err := validateEvidence(input.Evidence); err != nil {
@@ -355,7 +362,11 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	analysis := Analysis{Job: job, FitScore: score, Matches: matches, Ranks: ids}
+	checks := checkEligibility(job, input.Eligibility)
+	analysis := Analysis{Job: job, FitScore: score, QualificationScore: score, Eligibility: checks, Matches: matches, Ranks: ids}
+	if eligibilityConflict(checks) {
+		analysis.FitScore = min(score, eligibilityCap)
+	}
 	if len(input.Resumes) > 0 {
 		analysis.Resume = recommendResume(job, input.Resumes, resumeTexts, vectors[len(queries):], vectors[:len(queries)], ranked)
 	}

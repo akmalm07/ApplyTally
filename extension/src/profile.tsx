@@ -1,6 +1,9 @@
 import {
   kinds,
+  noEligibility,
+  type Answer,
   type Contact,
+  type Eligibility,
   type Evidence,
   type Kind,
   type Profile,
@@ -38,7 +41,7 @@ export function ProfileView({
   savedVersion,
 }: {
   /** The saved profile; only its contact details and entries are shown. */
-  profile?: Pick<Profile, "contact" | "evidence">;
+  profile?: Pick<Profile, "contact" | "evidence" | "eligibility">;
   draft?: ProfileDraft;
   suggestedEmail?: string;
   focusRequest?: { target: "title" | "resume" };
@@ -53,6 +56,10 @@ export function ProfileView({
   const [evidence, setEvidence] = useState([
     ...((draft ?? profile)?.evidence ?? []),
   ]);
+  const [eligibility, setEligibility] = useState<Eligibility>({
+    ...noEligibility,
+    ...(draft ?? profile)?.eligibility,
+  });
   const [editor, setEditor] = useState<{
     item?: Evidence;
     kind: Kind;
@@ -78,10 +85,15 @@ export function ProfileView({
     }
   }, [focusRequest]);
 
-  function saveDraft(nextContact: Contact, nextEvidence: Evidence[]) {
+  function saveDraft(
+    nextContact: Contact,
+    nextEvidence: Evidence[],
+    nextEligibility = eligibility,
+  ) {
     const profileDraft: ProfileDraft = {
       contact: nextContact,
       evidence: nextEvidence,
+      eligibility: nextEligibility,
     };
     void services.keepDraft(profileDraft).catch(() => {
       status(
@@ -154,7 +166,7 @@ export function ProfileView({
         throw new Error(
           "Add at least one experience, education, skill, or project entry.",
         );
-      await services.save(cleanContact(contact), evidence);
+      await services.save(cleanContact(contact), evidence, eligibility);
       status("Profile saved. Open a job posting and check your fit.");
     });
   }
@@ -178,6 +190,12 @@ export function ProfileView({
       return;
     }
     setEditor({ item, kind, opener, id: ++editorID.current });
+  }
+
+  function answer(name: keyof Eligibility, value: Answer) {
+    const next = { ...eligibility, [name]: value };
+    setEligibility(next);
+    saveDraft(contact, evidence, next);
   }
 
   function field(name: keyof Contact) {
@@ -372,6 +390,37 @@ export function ProfileView({
             </div>
           </div>
         </section>
+        <section className="section" aria-labelledby="eligibility-heading">
+          <h2 id="eligibility-heading">Is a job for you?</h2>
+          <p className="fine">
+            ApplyTally compares these answers with each posting so you can tell
+            whether a job is for you. They stay in your profile and are never
+            entered into applications.
+          </p>
+          <div className="questions">
+            <Question
+              name="flexibleLocation"
+              question="Are you flexible? Can you work outside your city?"
+              help="For example by commuting farther or relocating. If not, ApplyTally flags on-site jobs in other cities."
+              value={eligibility.flexibleLocation}
+              change={answer}
+            />
+            <Question
+              name="workAuthorization"
+              question="Do you have work authorization in the country of the job?"
+              help="So ApplyTally can tell you whether a job that requires existing work authorization is for you."
+              value={eligibility.workAuthorization}
+              change={answer}
+            />
+            <Question
+              name="needsSponsorship"
+              question="Will you need visa sponsorship to work in that country?"
+              help="So ApplyTally can tell you whether a job that does not sponsor visas is for you."
+              value={eligibility.needsSponsorship}
+              change={answer}
+            />
+          </div>
+        </section>
         <section className="section">
           <h2>Links and imports</h2>
           <div className="fields">
@@ -465,6 +514,49 @@ export function ProfileView({
         </div>
       </form>
     </>
+  );
+}
+
+function Question({
+  name,
+  question,
+  help,
+  value,
+  change,
+}: {
+  name: keyof Eligibility;
+  question: string;
+  help: string;
+  value: Answer;
+  change: (name: keyof Eligibility, value: Answer) => void;
+}) {
+  const options: [Answer, string][] = [
+    ["yes", "Yes"],
+    ["no", "No"],
+    ["", "Skip"],
+  ];
+  return (
+    <fieldset className="question">
+      <legend>{question}</legend>
+      <p className="fine" id={`${name}-help`}>
+        {help}
+      </p>
+      <div className="choices" role="presentation">
+        {options.map(([option, label]) => (
+          <label key={label} className="choice">
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={value === option}
+              aria-describedby={`${name}-help`}
+              onChange={() => change(name, option)}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
