@@ -73,7 +73,7 @@ func TestHostedDevServer(t *testing.T) {
 		siteURL:              "http://127.0.0.1:4173",
 		dailyRequestLimit:    300,
 	}
-	app := newHostedServer(newRemoteModels(client), gitHubImporter{base: "https://api.github.com", client: client}, []string{extensionOrigin, "http://localhost:4173"}, cloud)
+	app := newHostedServer(newRemoteModels(client), gitHubImporter{base: "https://api.github.com", client: client}, []string{extensionOrigin, firefoxOrigins, "http://localhost:4173"}, cloud)
 	userFor := func(email string) (User, bool) {
 		var user User
 		found := false

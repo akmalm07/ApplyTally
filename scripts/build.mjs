@@ -11,12 +11,29 @@ import {
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
-// Store builds go to dist/store so they never replace the local build a
-// developer has loaded unpacked from dist/extension.
-const output =
-  process.env.APPLYTALLY_STORE_BUILD === "1"
-    ? resolve(root, "dist", "store")
-    : resolve(root, "dist", "extension");
+// Targets: --browser=chrome (default) or firefox, or APPLYTALLY_BROWSER.
+const browser =
+  process.argv
+    .find((arg) => arg.startsWith("--browser="))
+    ?.slice("--browser=".length) ??
+  process.env.APPLYTALLY_BROWSER ??
+  "chrome";
+if (!["chrome", "firefox"].includes(browser))
+  throw new Error("APPLYTALLY_BROWSER must be chrome or firefox.");
+const store = process.env.APPLYTALLY_STORE_BUILD === "1";
+// Store builds go to dist/store (Chrome) or dist/store-firefox so they never
+// replace the local build loaded unpacked from dist/extension or dist/firefox.
+const output = resolve(
+  root,
+  "dist",
+  browser === "chrome"
+    ? store
+      ? "store"
+      : "extension"
+    : store
+      ? "store-firefox"
+      : "firefox",
+);
 // Hosted builds: APPLYTALLY_API_BASE=https://api.example.com npm run build
 const apiBase = (
   process.env.APPLYTALLY_API_BASE ?? "http://127.0.0.1:3210"
@@ -67,20 +84,63 @@ await build({
   define: {
     "process.env.NODE_ENV": '"production"',
     __API_ORIGIN__: JSON.stringify(api.origin),
+    __BROWSER__: JSON.stringify(browser),
   },
 });
+// Firefox's website relay is a classic content script, not a module.
+if (browser === "firefox")
+  await build({
+    entryPoints: [resolve(root, "extension", "src", "page-bridge.ts")],
+    outfile: resolve(output, "page-bridge.js"),
+    bundle: true,
+    format: "iife",
+    target: "es2023",
+    minify: true,
+  });
 const manifestPath = resolve(output, "manifest.json");
 const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
 // Local builds keep the original loopback permission; hosted builds may only
 // reach their API origin.
 if (api.hostname !== "127.0.0.1")
   manifest.host_permissions = [`${api.origin}/*`];
-manifest.externally_connectable.matches = [`https://${site.hostname}/*`];
-if (api.hostname === "127.0.0.1" && process.env.APPLYTALLY_STORE_BUILD !== "1")
-  manifest.externally_connectable.matches.push(
-    "http://127.0.0.1/*",
-    "http://localhost/*",
-  );
-// The key pins the extension ID for local builds; the store assigns its own.
-if (process.env.APPLYTALLY_STORE_BUILD === "1") delete manifest.key;
+// Pages allowed to reach the extension: the website, plus loopback for local
+// development builds.
+const websitePages = [`https://${site.hostname}/*`];
+if (api.hostname === "127.0.0.1" && !store)
+  websitePages.push("http://127.0.0.1/*", "http://localhost/*");
+manifest.externally_connectable.matches = websitePages;
+// The key pins the extension ID for local Chrome builds; stores assign their own.
+if (store || browser !== "chrome") delete manifest.key;
+if (browser === "firefox") {
+  delete manifest.minimum_chrome_version;
+  // Firefox runs background scripts as an event page, has no
+  // externally_connectable, and relays the website through a content script.
+  manifest.background = { scripts: ["background.js"], type: "module" };
+  delete manifest.externally_connectable;
+  manifest.content_scripts = [
+    {
+      matches: websitePages,
+      js: ["page-bridge.js"],
+      run_at: "document_start",
+      all_frames: false,
+    },
+  ];
+  // Mozilla requires an add-on ID and a declaration of the data the add-on
+  // sends: profile and résumé details, job page text, and sign-in tokens.
+  manifest.browser_specific_settings = {
+    gecko: {
+      id: process.env.APPLYTALLY_GECKO_ID ?? "applytally@applytally.app",
+      strict_min_version: "140.0",
+      data_collection_permissions: {
+        required: [
+          "personallyIdentifyingInfo",
+          "websiteContent",
+          "authenticationInfo",
+        ],
+      },
+    },
+    // Firefox for Android reads the data declaration from version 142.
+    gecko_android: { strict_min_version: "142.0" },
+  };
+}
 writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { AccountView, money } from "./account.js";
 import { api, PaymentRequired, sessionEvents } from "./api.js";
+import { browser } from "./config.js";
 import type { Profile, ProfileDraft, Review } from "./contracts.js";
 import { JobView, restoreReview, type Tier } from "./job.js";
 import { ProfileView } from "./profile.js";
@@ -17,6 +18,11 @@ const tabs = [
   ["account", "Account"],
 ] as const;
 type View = (typeof tabs)[number][0];
+
+function requestedView(): View | undefined {
+  const view = new URLSearchParams(location.search).get("view");
+  return tabs.find(([name]) => name === view)?.[0];
+}
 
 function Panel() {
   const { busy, message, error, status } = useActivity();
@@ -42,7 +48,8 @@ function Panel() {
 
   useEffect(() => {
     async function start() {
-      await chrome.storage.local.setAccessLevel({
+      // Chrome only: keep stored profiles away from injected page scripts.
+      await chrome.storage.local.setAccessLevel?.({
         accessLevel: "TRUSTED_CONTEXTS",
       });
       const [stored, session] = await Promise.all([
@@ -66,9 +73,8 @@ function Panel() {
       show(
         signIn
           ? "account"
-          : current && !session.profileDraft
-            ? "job"
-            : "profile",
+          : (requestedView() ??
+              (current && !session.profileDraft ? "job" : "profile")),
       );
     }
     void start()
@@ -247,9 +253,37 @@ function Panel() {
 }
 
 // The toolbar popup has no tab of its own; the panel opened as a page does.
+let inTab = false;
 void chrome.tabs.getCurrent().then((tab) => {
+  inTab = Boolean(tab);
   if (tab) document.documentElement.dataset.surface = "tab";
 });
+
+// Firefox closes the toolbar popup when a file picker opens, losing the
+// choice. There, file pickers continue in a tab on the same view; unsaved
+// profile edits are kept in session storage, so the tab resumes them.
+if (browser === "firefox") {
+  document.addEventListener(
+    "click",
+    (event) => {
+      const input = event.target;
+      if (
+        inTab ||
+        !(input instanceof HTMLInputElement) ||
+        input.type !== "file"
+      )
+        return;
+      event.preventDefault();
+      const view = document
+        .querySelector('section[id$="-view"]:not([hidden])')
+        ?.id.replace(/-view$/, "");
+      const url = new URL(chrome.runtime.getURL("panel.html"));
+      if (view) url.searchParams.set("view", view);
+      void chrome.tabs.create({ url: url.href }).then(() => window.close());
+    },
+    true,
+  );
+}
 
 createRoot(document.body).render(
   <ActivityProvider>

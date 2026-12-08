@@ -1,20 +1,30 @@
-// Builds the Chrome Web Store upload: dist/packages/applytally-chrome-<version>.zip
+// Builds the store upload: dist/packages/applytally-<browser>-<version>.zip.
 // Usage: APPLYTALLY_API_BASE=https://api.example.com npm run package
+//        APPLYTALLY_API_BASE=https://api.example.com npm run package:firefox
+// The Firefox build also writes the source archive Mozilla asks for when an
+// add-on is bundled or minified (applytally-firefox-<version>-source.zip).
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 
 const root = resolve(import.meta.dirname, "..");
+const browser = process.argv.includes("--browser=firefox")
+  ? "firefox"
+  : "chrome";
 const apiBase = process.env.APPLYTALLY_API_BASE;
 if (!apiBase?.startsWith("https://"))
   throw new Error("Set APPLYTALLY_API_BASE to the deployed HTTPS API.");
-execFileSync(process.execPath, ["scripts/build.mjs"], {
+execFileSync(process.execPath, ["scripts/build.mjs", `--browser=${browser}`], {
   cwd: root,
   stdio: "inherit",
   env: { ...process.env, APPLYTALLY_STORE_BUILD: "1" },
 });
-const source = resolve(root, "dist", "store");
+const source = resolve(
+  root,
+  "dist",
+  browser === "chrome" ? "store" : "store-firefox",
+);
 const { version } = JSON.parse(
   readFileSync(join(source, "manifest.json"), "utf8"),
 );
@@ -73,6 +83,25 @@ end.writeUInt32LE(directory.length, 12);
 end.writeUInt32LE(offset, 16);
 const packages = resolve(root, "dist", "packages");
 mkdirSync(packages, { recursive: true });
-const target = join(packages, `applytally-chrome-${version}.zip`);
+const target = join(packages, `applytally-${browser}-${version}.zip`);
 writeFileSync(target, Buffer.concat([...locals, directory, end]));
-console.log(`Chrome Web Store upload: ${target}`);
+if (browser === "chrome") {
+  console.log(`Chrome Web Store upload: ${target}`);
+} else {
+  // Mozilla reviewers rebuild minified add-ons from source: the committed
+  // tree, built with `npm ci` and the package:firefox command.
+  const sourceZip = join(packages, `applytally-firefox-${version}-source.zip`);
+  execFileSync("git", ["archive", "--format=zip", "-o", sourceZip, "HEAD"], {
+    cwd: root,
+  });
+  const dirty = execFileSync("git", ["status", "--porcelain"], {
+    cwd: root,
+    encoding: "utf8",
+  }).trim();
+  console.log(`Firefox Add-ons upload: ${target}`);
+  console.log(`Source code for review: ${sourceZip}`);
+  if (dirty)
+    console.warn(
+      "Warning: uncommitted changes are in the add-on but not in the source archive. Commit, then package again.",
+    );
+}

@@ -50,6 +50,6 @@ Autofill is bound to the active tab, URL, document, and reviewed controls. It le
 - The browser suite uses synthetic data for the extension and website. The extension's Go fixtures use port 3210 by default. To keep a development backend running on that port, set `$env:APPLYTALLY_API_BASE="http://127.0.0.1:13210"` before running `npm test`. If Windows Application Control blocks Go test binaries, set `$env:APPLYTALLY_FIXTURE_RUNNER="docker"` to use the Linux fixtures.
 - `terraform -chdir=infra/terraform validate`, and `docker build .` for the Cloud Run image.
 - Build the website with `npm run build:site`, then preview it with `npx http-server dist/site -p 4173`.
-- `npm run package` builds the Chrome Web Store upload; see [docs/publishing.md](docs/publishing.md). Firefox and Safari targets live on the `firefox` branch.
+- `npm run package` builds the Chrome Web Store upload and, on the `firefox` branch, `npm run package:firefox` the Firefox Add-ons upload; see [docs/publishing.md](docs/publishing.md).
 
 Provider references are [OpenAI structured outputs](https://developers.openai.com/api/docs/guides/structured-outputs), [OpenAI embeddings](https://platform.openai.com/docs/api-reference/embeddings), [TypeSafe's Jev API](https://api.typesafe.ai/redoc), and [GitHub public repositories](https://docs.github.com/en/rest/repos/repos#list-repositories-for-a-user).

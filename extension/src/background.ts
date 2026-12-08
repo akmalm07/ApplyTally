@@ -1,5 +1,5 @@
 import { api } from "./api.js";
-import { apiBase } from "./config.js";
+import { apiBase, browser } from "./config.js";
 import type { Profile, ProfileDraft } from "./contracts.js";
 import { cleanContact, cleanEvidence, githubHandle } from "./profile-rules.js";
 import { storeProfile } from "./profile-store.js";
@@ -96,20 +96,6 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
             ? error.message
             : "Could not open the payment page.",
       }),
-  );
-  return true;
-});
-
-chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
-  if (
-    message?.type !== "payment-session" ||
-    typeof message.nonce !== "string" ||
-    !/^[a-f0-9-]{36}$/.test(message.nonce)
-  )
-    return;
-  void signInTab(message.nonce, sender).then(
-    (session) => respond(session ?? null),
-    () => respond(null),
   );
   return true;
 });
@@ -307,27 +293,77 @@ async function runProfile(message: ProfileRequest) {
   }
 }
 
-chrome.runtime.onMessageExternal.addListener((message, sender, respond) => {
-  if (message?.type !== "profile" || typeof message.op !== "string") return;
-  const request = message as ProfileRequest;
-  void (async () => {
-    if (request.op === "open") return openProfile(request, sender);
+async function profileRequest(
+  request: ProfileRequest,
+  sender: chrome.runtime.MessageSender,
+) {
+  try {
+    if (request.op === "open") return await openProfile(request, sender);
     if (!(await authorizedProfileTab(sender)))
       return {
         error: "This page lost access to your profile. Reload it to continue.",
         code: "reopen",
       };
     return { ok: true, value: await runProfile(request) };
-  })().then(respond, (error: unknown) =>
-    respond({
+  } catch (error) {
+    return {
       error:
         error instanceof Error
           ? error.message
           : "ApplyTally could not complete the request.",
-    }),
-  );
+    };
+  }
+}
+
+// Answers the ApplyTally website: the payment tab's sign-in and the profile
+// page. Every handler checks the sending tab, frame, origin and path itself.
+function fromWebsite(
+  message: unknown,
+  sender: chrome.runtime.MessageSender,
+): Promise<unknown> | undefined {
+  const request = message as Record<string, unknown> | null;
+  if (
+    request?.type === "payment-session" &&
+    typeof request.nonce === "string" &&
+    /^[a-f0-9-]{36}$/.test(request.nonce)
+  )
+    return signInTab(request.nonce, sender).then(
+      (session) => session ?? null,
+      () => null,
+    );
+  if (request?.type === "profile" && typeof request.op === "string")
+    return profileRequest(request as ProfileRequest, sender);
+}
+
+// Chrome delivers the website's messages through externally_connectable.
+chrome.runtime.onMessageExternal?.addListener((message, sender, respond) => {
+  const reply = fromWebsite(message, sender);
+  if (!reply) return;
+  void reply.then(respond);
   return true;
 });
+
+// Firefox has no externally_connectable, so the page-bridge content script
+// relays them. The sender is that script in the website's tab; its origin is
+// taken from the tab's URL, which the page cannot forge.
+if (browser === "firefox") {
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (
+      message?.type !== "page-relay" ||
+      sender.id !== chrome.runtime.id ||
+      sender.tab?.id === undefined ||
+      !sender.url?.startsWith("http")
+    )
+      return;
+    const reply = fromWebsite(message.message, {
+      ...sender,
+      origin: new URL(sender.url).origin,
+    });
+    if (!reply) return;
+    void reply.then(respond);
+    return true;
+  });
+}
 
 chrome.tabs.onRemoved.addListener((id) => {
   void chrome.storage.session.remove(profileTabKey(id));

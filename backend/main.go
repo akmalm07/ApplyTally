@@ -19,6 +19,11 @@ import (
 const address = "127.0.0.1:3210"
 const extensionOrigin = "chrome-extension://gafjfjemejpobbmdbjofmkcajknkcefc"
 
+// firefoxOrigins, listed as an allowed origin, accepts every Firefox install:
+// Firefox gives each installation a random moz-extension:// origin, and web
+// pages cannot send that scheme.
+const firefoxOrigins = "moz-extension://*"
+
 type server struct {
 	models  modelProvider
 	github  gitHubImporter
@@ -105,7 +110,7 @@ func envOr(key, fallback string) string {
 
 // newServer is the single-user loopback service used for local development.
 func newServer(models modelProvider, github gitHubImporter, origin string) http.Handler {
-	return build(&server{models: models, github: github, origins: originSet([]string{origin}), slots: make(chan struct{}, 3)})
+	return build(&server{models: models, github: github, origins: originSet([]string{origin, firefoxOrigins}), slots: make(chan struct{}, 3)})
 }
 
 // newHostedServer requires a signed-in account for every AI-backed route and
@@ -131,9 +136,17 @@ func originSet(origins []string) map[string]bool {
 	return allowed
 }
 
-// originAllowed accepts only an exactly listed origin.
+// originAllowed accepts an exactly listed origin, or any single Firefox
+// install origin when "moz-extension://*" is listed.
 func (s *server) originAllowed(origin string) bool {
-	return origin != "" && s.origins[origin]
+	if origin == "" || strings.Contains(origin, "*") {
+		return false
+	}
+	if s.origins[origin] {
+		return true
+	}
+	host, ok := strings.CutPrefix(origin, "moz-extension://")
+	return ok && s.origins[firefoxOrigins] && host != "" && !strings.ContainsAny(host, "/:@?#*")
 }
 
 func build(s *server) http.Handler {

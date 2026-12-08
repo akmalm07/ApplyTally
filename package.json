@@ -13,7 +13,11 @@
     "test:browser": "node --test tests/browser.test.mjs tests/site.test.mjs",
     "package": "node scripts/package.mjs",
     "stripe:setup": "node scripts/stripe-setup.mjs",
-    "build:site": "node scripts/build-site.mjs"
+    "build:site": "node scripts/build-site.mjs",
+    "build:firefox": "node scripts/build.mjs --browser=firefox",
+    "lint:firefox": "npm run build:firefox && web-ext lint --source-dir dist/firefox",
+    "package:firefox": "node scripts/package.mjs --browser=firefox",
+    "test:firefox": "node --test tests/firefox.test.mjs"
   },
   "type": "module",
   "private": true,
@@ -28,7 +32,9 @@
     "esbuild": "0.28.2",
     "playwright": "1.65.1",
     "prettier": "3.10.1",
-    "typescript": "7.0.2"
+    "puppeteer-core": "26.0.0",
+    "typescript": "7.0.2",
+    "web-ext": "10.8.0"
   },
   "engines": {
     "node": ">=22.2"

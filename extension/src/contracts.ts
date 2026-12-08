@@ -62,6 +62,8 @@ export interface Posting {
 
 export interface Capture {
   url: string;
+  /** Random per-document value kept in the extension's isolated world. */
+  pageMark: string;
   posting: Posting;
 }
 
@@ -112,7 +114,10 @@ interface Requirement {
 
 export interface Target {
   tabId: number;
-  documentId: string;
+  /** Chrome's document ID. Firefox does not report one. */
+  documentId?: string;
+  /** Works in every browser: the page's isolated-world mark at capture. */
+  pageMark: string;
   url: string;
 }
 
