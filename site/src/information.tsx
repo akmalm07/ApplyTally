@@ -1,39 +1,184 @@
-export function Install() {
-  return (
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  browserNames,
+  chromeWebStoreUrl,
+  firefoxAddonUrl,
+  supported,
+  useBrowser,
+  type BrowserKind,
+} from "./browser.js";
+
+const storeSteps: Record<
+  Exclude<BrowserKind, "firefox" | "other">,
+  ReactNode[]
+> = {
+  chrome: [
     <>
-      <article className="doc">
-        <h1>Add ApplyTally to Chrome</h1>
-        <ol>
-          <li>
-            Open the ApplyTally listing in the Chrome Web Store and choose{" "}
-            <strong>Add to Chrome</strong>.
-          </li>
-          <li>
-            Pin ApplyTally from the extensions menu so it sits in your toolbar.
-          </li>
-          <li>
-            Open ApplyTally and sign in with Google or with a code sent to your
-            email.
-          </li>
-          <li>
-            Build your profile: add experience by hand, import public GitHub
-            repositories, import your LinkedIn export, or let ApplyTally suggest
-            entries from your résumé.
-          </li>
-          <li>
-            Open a single job posting, press <strong>Check fit</strong>, and
-            continue to the résumé and autofill review.
-          </li>
-        </ol>
-        <a className="stamp" href="https://chromewebstore.google.com/">
-          Open the Chrome Web Store
-        </a>
-        <p className="fine">
-          You get 30 free applications each month from your signup date, with no
-          card needed.
+      Open the ApplyTally listing in the Chrome Web Store and choose{" "}
+      <strong>Add to Chrome</strong>, then <strong>Add extension</strong>.
+    </>,
+    <>
+      Select the puzzle-piece Extensions icon next to the address bar and pin
+      ApplyTally so it sits in your toolbar.
+    </>,
+  ],
+  edge: [
+    <>
+      Open the ApplyTally listing in the Chrome Web Store. Edge shows a banner
+      at the top: choose <strong>Allow extensions from other stores</strong>,
+      then <strong>Allow</strong>.
+    </>,
+    <>
+      Choose <strong>Get</strong> (or <strong>Add to Chrome</strong>), then{" "}
+      <strong>Add extension</strong>.
+    </>,
+    <>
+      Select the puzzle-piece Extensions icon and turn on{" "}
+      <strong>Show in toolbar</strong> for ApplyTally.
+    </>,
+  ],
+  brave: [
+    <>
+      Open the ApplyTally listing in the Chrome Web Store and choose{" "}
+      <strong>Add to Brave</strong>, then <strong>Add extension</strong>.
+    </>,
+    <>
+      Select the puzzle-piece Extensions icon and pin ApplyTally to your
+      toolbar.
+    </>,
+  ],
+  opera: [
+    <>
+      Opera installs Chrome Web Store extensions through its own helper. Add{" "}
+      <a href="https://addons.opera.com/extensions/details/install-chrome-extensions/">
+        Install Chrome Extensions
+      </a>{" "}
+      from Opera add-ons first, if you don’t have it.
+    </>,
+    <>
+      Open the ApplyTally listing in the Chrome Web Store and choose{" "}
+      <strong>Add to Opera</strong>, then <strong>Install</strong> when Opera
+      asks.
+    </>,
+    <>
+      Select the cube Extensions icon in the sidebar or toolbar and pin
+      ApplyTally.
+    </>,
+  ],
+  vivaldi: [
+    <>
+      Open the ApplyTally listing in the Chrome Web Store and choose{" "}
+      <strong>Add to Chrome</strong>, then <strong>Add extension</strong>.
+      Vivaldi installs it like Chrome does.
+    </>,
+    <>ApplyTally appears among the extension buttons in the address bar.</>,
+  ],
+};
+
+const afterInstall: ReactNode[] = [
+  <>
+    Open ApplyTally and sign in with Google or with a code sent to your email.
+  </>,
+  <>
+    Build your profile: add experience by hand, import public GitHub
+    repositories, import your LinkedIn export, or let ApplyTally suggest entries
+    from your résumé.
+  </>,
+  <>
+    Open a single job posting, press <strong>Check fit</strong>, and continue to
+    the résumé and autofill review.
+  </>,
+];
+
+export function Install() {
+  const detected = useBrowser();
+  const [chosen, choose] = useState<BrowserKind>();
+  // A link such as /install/#edge opens that browser's steps.
+  useEffect(() => {
+    const follow = () => {
+      const fromHash = location.hash.slice(1) as BrowserKind;
+      if (supported.includes(fromHash)) choose(fromHash);
+    };
+    follow();
+    addEventListener("hashchange", follow);
+    return () => removeEventListener("hashchange", follow);
+  }, []);
+  const browser = chosen ?? detected;
+  const name = browserNames[browser];
+  const firefox = browser === "firefox";
+  const steps =
+    browser === "firefox" || browser === "other"
+      ? firefoxAddonUrl
+        ? [
+            <>
+              Open ApplyTally on Firefox Add-ons and choose{" "}
+              <strong>Add to Firefox</strong>, then <strong>Add</strong>.
+            </>,
+            <>
+              If Firefox asks for permission to reach applytally.app, allow it.
+              ApplyTally needs it to check jobs and save your account.
+            </>,
+            <>
+              Select the puzzle-piece Extensions icon, open ApplyTally’s gear
+              menu and choose <strong>Pin to Toolbar</strong>.
+            </>,
+          ]
+        : []
+      : storeSteps[browser];
+  return (
+    <article className="doc">
+      <h1>
+        {browser === "other"
+          ? "Install ApplyTally"
+          : `Add ApplyTally to ${name}`}
+      </h1>
+      <div className="browser-picker" role="group" aria-label="Your browser">
+        {supported.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={option === browser}
+            onClick={() => {
+              choose(option);
+              history.replaceState(null, "", `#${option}`);
+            }}
+          >
+            {browserNames[option]}
+          </button>
+        ))}
+      </div>
+      {browser === "other" ? (
+        <p id="browsers">
+          ApplyTally runs on a computer in Chrome, Edge, Brave, Opera, Vivaldi
+          or Firefox. Phones and Safari can’t run it. Open this page in one of
+          those browsers, or choose yours above to see the steps.
         </p>
-      </article>
-    </>
+      ) : firefox && !firefoxAddonUrl ? (
+        <p>
+          ApplyTally for Firefox is waiting for Mozilla’s review. This page will
+          link to it on Firefox Add-ons once it’s approved. Until then, you can
+          use ApplyTally in Chrome, Edge, Brave, Opera or Vivaldi.
+        </p>
+      ) : (
+        <>
+          <ol>
+            {[...steps, ...afterInstall].map((step, index) => (
+              <li key={index}>{step}</li>
+            ))}
+          </ol>
+          <a
+            className="stamp"
+            href={firefox ? firefoxAddonUrl : chromeWebStoreUrl}
+          >
+            {firefox ? "Open Firefox Add-ons" : "Open the Chrome Web Store"}
+          </a>
+        </>
+      )}
+      <p className="fine">
+        You get 30 free applications each month from your signup date, with no
+        card needed.
+      </p>
+    </article>
   );
 }
 
