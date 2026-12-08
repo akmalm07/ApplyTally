@@ -63,14 +63,15 @@ export function fillPage(action: FillAction, pageMark: string): FillResult {
           chrome?: { dom?: { openOrClosedShadowRoot?(e: Element): unknown } };
         }
       ).chrome?.dom;
-      const firefox = element as Element & {
-        openOrClosedShadowRoot?: () => ShadowRoot | null;
-      };
+      // Firefox exposes the root as a property of the element in extensions.
+      const firefox = (
+        element as Element & { openOrClosedShadowRoot?: unknown }
+      ).openOrClosedShadowRoot;
       const root =
         element.shadowRoot ??
         (extensionDom?.openOrClosedShadowRoot
           ? extensionDom.openOrClosedShadowRoot(element)
-          : firefox.openOrClosedShadowRoot?.());
+          : firefox);
       return root instanceof ShadowRoot ? root : null;
     } catch {
       return null;
