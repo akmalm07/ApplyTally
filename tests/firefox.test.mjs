@@ -50,6 +50,22 @@ const listing = readFileSync(
   new URL("./fixtures/job.html", import.meta.url),
   "utf8",
 );
+const postingSection = `<section id="job-description"><h2>Qualifications</h2><p>Go and PostgreSQL</p><p>Event-driven architecture</p><p>Kubernetes certification</p></section>`;
+// The application form sits in a same-site frame, inside a closed shadow root.
+const embedded = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Backend Engineer</title>
+<main><h1>Backend Engineer</h1><p>Northstar in Boston</p>${postingSection}
+<iframe src="/frame" title="Application" style="width:420px;height:320px;border:0"></iframe></main></html>`;
+const framed = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Apply</title>
+<application-form></application-form>
+<script>
+customElements.define("application-form", class extends HTMLElement {
+  connectedCallback() {
+    const root = this.attachShadow({ mode: "closed" });
+    root.innerHTML = '<form id="candidate-application"><label>First name <input id="given"></label><label>Email <input id="email" type="email"></label><label>Resume/CV <input id="resume" type="file" accept=".pdf,.docx"></label></form>';
+    window.applicationRoot = root;
+  }
+});
+</script></html>`;
 const results = resolve("test-results");
 
 function startFixture(name, flag) {
@@ -382,12 +398,15 @@ test(
     );
     const jobs = createServer((req, res) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      res.end(listing);
+      if (req.url === "/embedded") res.end(embedded);
+      else if (req.url === "/frame") res.end(framed);
+      else res.end(listing);
     });
     jobs.listen(0, "127.0.0.1");
     await once(jobs, "listening");
     t.after(() => jobs.close());
     const jobURL = `http://127.0.0.1:${jobs.address().port}/job`;
+    const embeddedURL = `http://127.0.0.1:${jobs.address().port}/embedded`;
 
     const { browser, openPanel } = await launch(t);
     const page = (await browser.pages())[0];
@@ -441,6 +460,8 @@ test(
     await sees(panel, "80/100");
     await click(panel, "Continue to résumé");
     await setActive();
+    // The panel scans when it opens; scan again now the tab is laid out.
+    await click(panel, "Scan page again");
     await click(panel, "Review autofill");
     await sees(panel, "Approve application autofill");
     await click(panel, "Approve & fill");
@@ -464,6 +485,7 @@ test(
     await setActive();
     await click(panel, "Check this tab again");
     await click(panel, "Continue to résumé");
+    await click(panel, "Scan page again");
     await click(panel, "Review autofill");
     await sees(panel, "Approve application autofill");
     await page.goto(jobURL);
@@ -474,6 +496,54 @@ test(
       "A review survived a page reload.",
     );
     assert.equal(await value("#given"), "");
+
+    // A form inside a same-site frame and a closed shadow root.
+    await page.goto(embeddedURL);
+    await eventually(async () => {
+      await page.bringToFront();
+      assert.equal(
+        await panel.evaluate(
+          async () =>
+            (
+              await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+            )[0]?.url,
+        ),
+        embeddedURL,
+      );
+      const frame = page.frames().find((item) => item.url().endsWith("/frame"));
+      assert.ok(
+        await frame?.evaluate(
+          () =>
+            window.applicationRoot
+              ?.getElementById("given")
+              .getBoundingClientRect().width > 0,
+        ),
+      );
+    }, "Firefox did not show the framed form.");
+    await click(panel, "Check this tab again");
+    await click(panel, "Continue to résumé");
+    await click(panel, "Scan page again");
+    await sees(
+      panel,
+      "Application form found inside a frame: First name, Email, résumé upload.",
+    );
+    await click(panel, "Review autofill");
+    await sees(panel, "in a frame on the page");
+    await click(panel, "Approve & fill");
+    await eventually(
+      async () => assert.match(await statusText(panel), /Filled First name/),
+      "Autofill in the frame did not report success.",
+    );
+    const frameDoc = page
+      .frames()
+      .find((item) => item.url().endsWith("/frame"));
+    assert.deepEqual(
+      await frameDoc.evaluate(() => [
+        window.applicationRoot.getElementById("given").value,
+        window.applicationRoot.getElementById("resume").files[0]?.name,
+      ]),
+      ["Zoë", "ApplyTally-Backend-Engineer-Resume.docx"],
+    );
     assert.deepEqual(errors, []);
   },
 );
