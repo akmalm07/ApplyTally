@@ -1,3 +1,4 @@
+import { AddButton } from "./browser.js";
 import { Demo, FeeEstimator } from "./home-controls.js";
 
 export function Home() {
@@ -40,9 +41,9 @@ export function Home() {
               <dd>$20.00</dd>
             </div>
           </dl>
-          <a className="stamp" href="/install/">
-            Add to Chrome <span>free to start</span>
-          </a>
+          <AddButton>
+            <span>free to start</span>
+          </AddButton>
           <p className="office-note">
             Your 30 free applications renew each month on your signup date. To
             keep applying after those, buy prepaid credits or save a card on
@@ -247,13 +248,11 @@ export function Home() {
               />
             </svg>
           </span>
-          <a className="stamp big" href="/install/">
-            Add ApplyTally to Chrome
-          </a>
+          <AddButton className="stamp big" long />
         </div>
         <p className="fine">
-          Works in Chrome and other Chromium browsers. 30 free applications a
-          month, no card needed.
+          Works in Chrome, Edge, Brave, Opera and Vivaldi, with Firefox on the
+          way. 30 free applications a month, no card needed.
         </p>
       </section>
     </>

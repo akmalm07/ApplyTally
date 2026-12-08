@@ -24,7 +24,7 @@ const pages = {
     file: "terms/index.html",
   },
   install: {
-    title: "Add to Chrome · ApplyTally",
+    title: "Install · ApplyTally",
     form: "Form AT-3 · Installation",
     file: "install/index.html",
   },

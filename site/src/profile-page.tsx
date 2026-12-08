@@ -1,3 +1,4 @@
+import { AddButton } from "./browser.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ProfileDraft } from "../../extension/src/contracts.js";
 import { ProfileView } from "../../extension/src/profile.js";
@@ -210,9 +211,7 @@ export function ProfilePage() {
             not on our servers. Open this page in Chrome or Firefox with the
             extension installed and signed in to see and edit it.
           </p>
-          <a className="stamp" href="/install/">
-            Add ApplyTally to Chrome
-          </a>
+          <AddButton long />
         </>
       )}
       {state.kind === "problem" && (
