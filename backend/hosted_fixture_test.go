@@ -42,7 +42,7 @@ func TestHostedBrowserFixture(t *testing.T) {
 		client: upstream.Client(), openAIBase: upstream.URL, openAIKey: "fixture-openai", chatModel: "fixture-chat",
 		embedModel: "fixture-embed", jevEndpoint: upstream.URL + "/systemone", jevKey: "fixture-jev", jevModel: "fixture-jev-model",
 	}
-	app := newHostedServer(models, gitHubImporter{base: upstream.URL, client: upstream.Client()}, []string{extensionOrigin, firefoxOrigins}, cloud)
+	app := newHostedServer(models, gitHubImporter{base: upstream.URL, raw: upstream.URL + "/raw", client: upstream.Client()}, []string{extensionOrigin, firefoxOrigins}, cloud)
 	listener, err := net.Listen("tcp", envOr("APPLYTALLY_FIXTURE_LISTEN", address))
 	if err != nil {
 		t.Fatal(err)

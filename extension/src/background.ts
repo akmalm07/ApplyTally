@@ -5,10 +5,11 @@ import {
   cleanContact,
   cleanEligibility,
   cleanEvidence,
+  cleanWriting,
   githubHandle,
 } from "./profile-rules.js";
-import { storeProfile } from "./profile-store.js";
-import { saveImportedResume } from "./resume-library.js";
+import { listResumes, saveProfile, storeProfile } from "./profile-store.js";
+import { removeResumeVersion, saveImportedResume } from "./resume-library.js";
 import { sessionEmail } from "./session.js";
 
 interface PaymentTab {
@@ -192,6 +193,7 @@ async function openProfile(
       contact: profile.contact,
       evidence: profile.evidence,
       eligibility: profile.eligibility,
+      writing: profile.writing && { sample: profile.writing.sample },
     },
     draft: profileDraft,
   };
@@ -241,20 +243,24 @@ async function runProfile(message: ProfileRequest) {
       const input = (message.input ?? {}) as Record<string, unknown>;
       return api.resumeSuggestions(
         typeof input.document === "string"
-          ? { document: text(input.document, 1_400_000) }
+          ? { document: text(input.document, 1_420_000) }
           : { text: text(input.text, 28000) },
       );
     }
     case "resume-save": {
       const original = (message.original ?? {}) as Record<string, unknown>;
-      if (original.format !== "text" && original.format !== "docx")
+      if (
+        original.format !== "text" &&
+        original.format !== "docx" &&
+        original.format !== "pdf"
+      )
         throw new Error("That résumé is not valid.");
       await saveImportedResume(
         text(message.name, 80),
         cleanEvidence(message.evidence),
         {
           name: text(original.name, 200),
-          data: text(original.data, 1_400_000),
+          data: text(original.data, 1_420_000),
           format: original.format,
         },
       );
@@ -265,20 +271,26 @@ async function runProfile(message: ProfileRequest) {
         (message.contact ?? {}) as Record<string, unknown>,
       );
       const evidence = cleanEvidence(message.evidence);
-      // An older website page sends no answers; keep the saved ones.
+      const saved = (
+        await chrome.storage.local.get<{ profile?: Profile }>("profile")
+      ).profile;
+      // An older website page sends no answers or sample; keep the saved ones.
       const eligibility =
         message.eligibility === undefined
-          ? (await chrome.storage.local.get<{ profile?: Profile }>("profile"))
-              .profile?.eligibility
+          ? saved?.eligibility
           : cleanEligibility(message.eligibility);
-      await storeProfile({
-        contact,
-        evidence,
-        ...(eligibility && { eligibility }),
-        index: await api.index(evidence),
-      });
+      const writing =
+        message.writing === undefined
+          ? saved?.writing
+          : cleanWriting(message.writing);
+      await saveProfile(contact, evidence, eligibility, writing);
       return null;
     }
+    case "resumes":
+      return listResumes();
+    case "resume-remove":
+      await removeResumeVersion(text(message.id, 100));
+      return null;
     case "clear":
       await storeProfile(undefined);
       return null;
@@ -298,6 +310,13 @@ async function runProfile(message: ProfileRequest) {
         },
         evidence: cleanEvidence(draft.evidence, true),
         eligibility: cleanEligibility(draft.eligibility),
+        // A sample being written may be short; only its size is checked.
+        writing: {
+          sample: text(
+            (draft.writing as { sample?: unknown } | undefined)?.sample ?? "",
+            45000,
+          ),
+        },
       };
       await chrome.storage.session.set({ profileDraft });
       return null;

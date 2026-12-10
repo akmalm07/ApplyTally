@@ -39,7 +39,7 @@ func TestResumeImportsWordAndRejectsBadInput(t *testing.T) {
 	}
 	contact := Contact{Name: "Avery Example", Email: "resume@fixture.test"}
 	items := []Evidence{{Title: "Data Analyst", Kind: "experience", Organization: "River Works", Dates: "2023–2025"}, {Title: "SQL", Kind: "skill"}}
-	document, err := buildResume(contact, items)
+	document, _, err := buildResume(contact, draftFromEvidence(items), "docx")
 	if err != nil {
 		t.Fatal(err)
 	}

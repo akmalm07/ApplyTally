@@ -23,7 +23,10 @@ type modelProvider interface {
 	extractResume(context.Context, string) (resumeSuggestions, error)
 	embed(context.Context, []string) ([][]float64, error)
 	fit(context.Context, Job, []Evidence) (int, error)
-	coverLetter(context.Context, Job, []Evidence) ([]string, error)
+	coverLetter(context.Context, Job, []Evidence, *WritingStyle) (LetterResult, error)
+	draftResume(context.Context, Job, []Evidence, *WritingStyle) (ResumeDraft, []string, error)
+	writingStyle(context.Context, string) (WritingStyle, error)
+	summarizeRepos(context.Context, []repoReadme) ([]repoSummary, error)
 	embeddingModel() string
 }
 

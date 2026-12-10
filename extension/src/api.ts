@@ -8,7 +8,10 @@ import type {
   Evidence,
   EvidenceIndex,
   LetterJob,
+  LetterResult,
   Posting,
+  ResumeDraft,
+  WritingStyle,
   Profile,
   Analysis,
   ResumeSuggestions,
@@ -131,24 +134,61 @@ export const api = {
       })
     ).json();
   },
-  async resume(contact: Contact, evidence: Evidence[]): Promise<Blob> {
-    return (await request("/resume", { contact, evidence })).blob();
+  /**
+   * Renders a one-page résumé, without any AI provider: from a reviewed
+   * draft, or laid out from profile entries as written.
+   */
+  async resume(
+    contact: Contact,
+    content: Evidence[] | ResumeDraft,
+    format: "pdf" | "docx" = "pdf",
+  ): Promise<Blob> {
+    return (
+      await request(
+        "/resume",
+        Array.isArray(content)
+          ? { contact, evidence: content, format }
+          : { contact, draft: content, format },
+      )
+    ).blob();
   },
-  /** Drafts cover letter paragraphs from the job and the chosen evidence. */
-  async coverLetter(job: LetterJob, evidence: Evidence[]): Promise<string[]> {
-    const { paragraphs } = (await (
-      await request("/cover-letter", { job, evidence })
-    ).json()) as { paragraphs: string[] };
-    return paragraphs;
+  /** Writes a tailored résumé from the chosen entries, in the applicant's style. */
+  async resumeDraft(
+    job: LetterJob,
+    evidence: Evidence[],
+    contact: Contact,
+    style?: WritingStyle,
+  ): Promise<{ draft: ResumeDraft; notes: string[] }> {
+    return (
+      await request("/resume/draft", { job, evidence, contact, style })
+    ).json();
   },
-  /** Builds a DOCX from the reviewed paragraphs, without any AI provider. */
+  /** Describes how the applicant writes, from a sample they wrote. */
+  async style(sample: string): Promise<WritingStyle> {
+    return (await request("/style", { sample })).json();
+  },
+  /** Drafts and style-checks cover letter paragraphs from the job and evidence. */
+  async coverLetter(
+    job: LetterJob,
+    evidence: Evidence[],
+    style?: WritingStyle,
+  ): Promise<LetterResult> {
+    return (await request("/cover-letter", { job, evidence, style })).json();
+  },
+  /** Builds the letter from the reviewed paragraphs, without any AI provider. */
   async coverLetterDocument(
     contact: Contact,
     job: LetterJob,
     paragraphs: string[],
+    format: "pdf" | "docx" = "pdf",
   ): Promise<Blob> {
     return (
-      await request("/cover-letter/document", { contact, job, paragraphs })
+      await request("/cover-letter/document", {
+        contact,
+        job,
+        paragraphs,
+        format,
+      })
     ).blob();
   },
   async startEmail(email: string): Promise<void> {

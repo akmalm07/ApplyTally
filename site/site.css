@@ -1859,3 +1859,71 @@ button.stamp:disabled {
   outline: 2px solid var(--ink);
   outline-offset: -4px;
 }
+
+/* Writing sample, assistant prompt and résumé list on the profile page. */
+.profile-page .resume-import + .resume-import {
+  margin-top: 12px;
+}
+.profile-page .assistant-steps {
+  margin: 0;
+  padding: 12px 14px 0 32px;
+}
+.profile-page .prompt-preview {
+  padding: 8px 14px 0;
+}
+.profile-page .prompt-preview pre {
+  max-height: 220px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 10px;
+  border: 1px solid var(--navy);
+  font: 0.82rem/1.45 var(--typed, monospace);
+  white-space: pre-wrap;
+}
+.profile-page .review-evidence .from {
+  display: block;
+}
+.profile-page .count.warn {
+  color: #b3261e;
+}
+.profile-page .resume-import > .actions,
+.profile-page .resume-import > .check {
+  padding: 0 14px 12px;
+}
+
+.profile-callout {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 20px;
+  margin: 18px 0 26px;
+  padding: 14px 16px;
+  border: 1px solid var(--navy);
+}
+.profile-callout h2 {
+  margin: 0;
+}
+.profile-callout p {
+  grid-column: 1;
+  margin: 0;
+}
+.profile-callout .ink-button {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+@media (max-width: 640px) {
+  .profile-callout {
+    grid-template-columns: 1fr;
+  }
+  .profile-callout .ink-button {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+}
+.profile-page .keep-files {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 12px;
+}

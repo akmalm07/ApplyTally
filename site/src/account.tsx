@@ -426,6 +426,16 @@ export function Account() {
           }}
         />
       )}
+      <section className="profile-callout" aria-labelledby="profile-callout">
+        <h2 id="profile-callout">Your profile</h2>
+        <p>
+          Edit your experience, import résumés, add something you wrote so
+          letters sound like you, and see every résumé you’ve saved.
+        </p>
+        <a className="ink-button" href="/profile/">
+          Edit your profile
+        </a>
+      </section>
       <div className="account-grid">
         <div className="ledger-col">
           <h2>Account balance</h2>

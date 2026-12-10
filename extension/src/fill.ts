@@ -204,12 +204,33 @@ export function fillPage(action: FillAction, pageMark: string): FillResult {
     "tel-national": "phone",
     "address-level2": "location",
   };
-  const documentTypes = [
-    ".docx",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/*",
-    "*/*",
-  ];
+  const documentTypes: Record<string, string[]> = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [
+      ".docx",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/*",
+      "*/*",
+    ],
+    "application/pdf": [".pdf", "application/pdf", "application/*", "*/*"],
+  };
+  /** Whether a file input takes a document of this type. */
+  function takes(input: HTMLInputElement, mime: string): boolean {
+    if (!input.accept.trim()) return true;
+    const accepted = documentTypes[mime] ?? [];
+    return input.accept
+      .toLowerCase()
+      .split(",")
+      .some((part) => accepted.includes(part.trim()));
+  }
+  /** The version of a document, PDF or Word, that an upload field takes. */
+  function pick(
+    node: Control,
+    file: ResumeFile | undefined,
+  ): ResumeFile | undefined {
+    for (const option of [file, file?.alternate]) {
+      if (option && takes(node as HTMLInputElement, option.mime)) return option;
+    }
+  }
 
   function labelOf(node: Control): string {
     const root = node.getRootNode() as Document | ShadowRoot;
@@ -268,14 +289,10 @@ export function fillPage(action: FillAction, pageMark: string): FillResult {
     }
     const input = node as HTMLInputElement;
     if (input.type === "file") {
-      const accepts = input.accept
-        .toLowerCase()
-        .split(",")
-        .map((part) => part.trim());
-      const takesDocx =
-        !input.accept.trim() ||
-        accepts.some((value) => documentTypes.includes(value));
-      if (input.files?.length || !takesDocx) return;
+      const takesDocument = Object.keys(documentTypes).some((mime) =>
+        takes(input, mime),
+      );
+      if (input.files?.length || !takesDocument) return;
       if (cover)
         return { node, label: shownLabel || "Cover letter", key: "cover" };
       if (resumeWords.test(all))
@@ -476,7 +493,18 @@ export function fillPage(action: FillAction, pageMark: string): FillResult {
       );
     }
     const entries = unique(best.entries)
-      .map((entry) => ({ ...entry, value: values[entry.key] }))
+      .map((entry) => ({
+        ...entry,
+        value:
+          entry.key === "resume" || entry.key === "cover"
+            ? (pick(
+                entry.node,
+                entry.key === "resume"
+                  ? action.resume
+                  : action.coverLetter?.file,
+              )?.name ?? "")
+            : values[entry.key],
+      }))
       .filter(
         (entry) =>
           entry.value &&
@@ -554,8 +582,10 @@ export function fillPage(action: FillAction, pageMark: string): FillResult {
     try {
       if (file) {
         const node = entry.node as HTMLInputElement;
-        const source =
-          entry.key === "resume" ? plan.resume : plan.coverLetter?.file;
+        const source = pick(
+          node,
+          entry.key === "resume" ? plan.resume : plan.coverLetter?.file,
+        );
         if (!source) throw new Error();
         const transfer = new DataTransfer();
         transfer.items.add(upload(source));

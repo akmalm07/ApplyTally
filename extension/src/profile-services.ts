@@ -5,7 +5,17 @@ import type {
   OriginalResume,
   ProfileDraft,
   ResumeSuggestions,
+  Writing,
 } from "./contracts.js";
+
+/** A saved résumé as the profile editor lists it. */
+export interface ResumeSummary {
+  id: string;
+  name: string;
+  format: "text" | "docx" | "pdf" | "tailored";
+  entries: number;
+  createdAt: string;
+}
 
 /** A LinkedIn export file, read as text before it is sent anywhere. */
 export interface LinkedInFile {
@@ -29,11 +39,18 @@ export interface ProfileServices {
     evidence: Evidence[],
     original: OriginalResume,
   ): Promise<void>;
-  /** Indexes and stores the profile. */
+  /** The résumés saved in this browser. */
+  resumes(): Promise<ResumeSummary[]>;
+  removeResume(id: string): Promise<void>;
+  /**
+   * Indexes and stores the profile. A new writing sample is described so
+   * letters and résumés can follow its style.
+   */
   save(
     contact: Contact,
     evidence: Evidence[],
     eligibility: Eligibility,
+    writing?: Writing,
   ): Promise<void>;
   /** Removes the profile and the résumé library. */
   clear(): Promise<void>;
