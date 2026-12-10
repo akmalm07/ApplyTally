@@ -80,9 +80,10 @@ const afterInstall: ReactNode[] = [
     Open ApplyTally and sign in with Google or with a code sent to your email.
   </>,
   <>
-    Build your profile: add experience by hand, import public GitHub
-    repositories, import your LinkedIn export, or let ApplyTally suggest entries
-    from your résumé.
+    Build your profile: import all your résumés (PDF, Word or text), your public
+    GitHub repositories, your LinkedIn export, or a profile your own AI
+    assistant writes for you, and add something you wrote so letters sound like
+    you.
   </>,
   <>
     Open a single job posting, press <strong>Check fit</strong>, and continue to
@@ -200,8 +201,12 @@ export function Privacy() {
             outside your city, work authorization and visa sponsorship.
           </li>
           <li>
+            A writing sample you wrote, if you add one, and a description of
+            your writing style made from it.
+          </li>
+          <li>
             The search index built from that profile, and up to 12 named résumé
-            versions.
+            versions, including the original files you imported.
           </li>
           <li>
             The current job review and the progress of the application you are
@@ -241,10 +246,14 @@ export function Privacy() {
         <ul>
           <li>
             <strong>OpenAI</strong> receives the evidence you save, to build the
-            search index; the visible job text, to read the posting; résumé text
-            you choose to import; and, when you ask for a cover letter, the
-            job&rsquo;s requirements and the entries you selected. Your contact
-            details and eligibility answers are not sent.
+            search index; the visible job text, to read the posting; the text of
+            résumés you choose to import; the READMEs of your public GitHub
+            repositories, to describe each project; your writing sample, to
+            describe your style; and, when you ask for a tailored résumé or a
+            cover letter, the job&rsquo;s requirements, the entries you selected
+            and that style description. Your contact details and eligibility
+            answers are not sent. A reply you paste from your own AI assistant
+            is read in your browser.
           </li>
           <li>
             <strong>TypeSafe (Jev)</strong> receives the job’s requirements and
@@ -252,7 +261,7 @@ export function Privacy() {
           </li>
           <li>
             <strong>GitHub</strong> is asked for the public repositories of the
-            username you enter.
+            username you enter, and their README files.
           </li>
           <li>
             <strong>Telnyx</strong>

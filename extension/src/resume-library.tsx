@@ -58,6 +58,16 @@ export async function clearResumeLibrary() {
   );
 }
 
+/** Removes one saved résumé version. */
+export async function removeResumeVersion(id: string) {
+  await navigator.locks.request(storageKey, async () => {
+    const current = await loadResumeLibrary();
+    await chrome.storage.local.set({
+      [storageKey]: current.filter((item) => item.id !== id),
+    });
+  });
+}
+
 export async function saveImportedResume(
   name: string,
   evidence: Evidence[],
@@ -152,7 +162,10 @@ export async function downloadOriginal(version: ResumeVersion) {
     format === "text"
       ? new Blob([data], { type: "text/plain;charset=utf-8" })
       : new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], {
-          type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          type:
+            format === "pdf"
+              ? "application/pdf"
+              : "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         });
   saveDownload(file, name);
 }
@@ -217,8 +230,8 @@ export function ResumeLibraryView({
           throw new Error(
             "Save your profile to add contact details to the tailored DOCX.",
           );
-        const blob = await api.resume(contact, version.evidence);
-        saveDownload(blob, "ApplyTally-tailored-resume.docx");
+        const blob = await api.resume(contact, version.evidence, "pdf");
+        saveDownload(blob, "ApplyTally-tailored-resume.pdf");
       }
       status("Résumé downloaded.");
     });
@@ -232,12 +245,7 @@ export function ResumeLibraryView({
     )
       return;
     void perform("Removing résumé version…", async () => {
-      await navigator.locks.request(storageKey, async () => {
-        const current = await loadResumeLibrary();
-        await chrome.storage.local.set({
-          [storageKey]: current.filter((item) => item.id !== version.id),
-        });
-      });
+      await removeResumeVersion(version.id);
       await changed();
       setVersions(await loadResumeLibrary());
       status("Résumé version removed.");
@@ -270,7 +278,7 @@ export function ResumeLibraryView({
           .map((version) => (
             <article className="section version" key={version.id}>
               <h2>{version.name}</h2>
-              <p className="fine">{`${version.original ? "Original" : "Tailored copy"} · ${version.evidence.length} ${version.evidence.length === 1 ? "entry" : "entries"}`}</p>
+              <p className="fine">{`${version.original ? `Original ${version.original.format === "pdf" ? "PDF" : version.original.format === "docx" ? "Word file" : "text"}` : "Tailored copy"} · ${version.evidence.length} ${version.evidence.length === 1 ? "entry" : "entries"}`}</p>
               <details>
                 <summary>View résumé entries</summary>
                 <ul className="entries">
@@ -297,7 +305,7 @@ export function ResumeLibraryView({
                   className="secondary compact"
                   onClick={() => download(version)}
                 >
-                  {version.original ? "Download original" : "Download DOCX"}
+                  {version.original ? "Download original" : "Download PDF"}
                 </button>
                 <button
                   type="button"

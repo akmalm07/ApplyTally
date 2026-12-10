@@ -19,6 +19,7 @@ import {
   type FormTarget,
   type LetterJob,
   type Profile,
+  type ResumeDraft,
   type ResumeFile,
   type Review,
   type Target,
@@ -36,6 +37,8 @@ export type Tier = "autofill" | "tailored";
 const maxSelected = 8;
 const docxMime =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const pdfMime = "application/pdf";
+type Format = "pdf" | "docx";
 
 async function pageSnapshot() {
   const tab = await activePage();
@@ -63,7 +66,11 @@ async function pageSnapshot() {
   throw new Error(changedPage);
 }
 
-function filename(job: string, document: "Resume" | "Cover-Letter"): string {
+function filename(
+  job: string,
+  document: "Resume" | "Cover-Letter",
+  format: Format = "pdf",
+): string {
   const role = job
     .normalize("NFKD")
     .replace(/\p{M}/gu, "")
@@ -71,17 +78,48 @@ function filename(job: string, document: "Resume" | "Cover-Letter"): string {
     .replace(/^-|-$/g, "")
     .slice(0, 60);
   return role
-    ? `ApplyTally-${role}-${document}.docx`
-    : `ApplyTally-${document}.docx`;
+    ? `ApplyTally-${role}-${document}.${format}`
+    : `ApplyTally-${document}.${format}`;
 }
 
-async function asUpload(blob: Blob, name: string): Promise<ResumeFile> {
-  if (blob.type !== docxMime || blob.size === 0 || blob.size > 150000)
+function checkDocument(blob: Blob, format: Format) {
+  if (
+    blob.type !== (format === "pdf" ? pdfMime : docxMime) ||
+    blob.size === 0 ||
+    blob.size > 400000
+  )
     throw new Error("The document could not be prepared.");
+}
+
+async function asFile(
+  blob: Blob,
+  name: string,
+  format: Format,
+): Promise<ResumeFile> {
+  checkDocument(blob, format);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return { base64: btoa(binary), mime: docxMime, name };
+  return {
+    base64: btoa(binary),
+    mime: format === "pdf" ? pdfMime : docxMime,
+    name,
+  };
+}
+
+/**
+ * Prepares a document for upload as PDF, with a Word copy for upload
+ * fields that accept only Word.
+ */
+async function asUpload(
+  make: (format: Format) => Promise<Blob>,
+  name: (format: Format) => string,
+): Promise<ResumeFile> {
+  const [pdf, docx] = await Promise.all([make("pdf"), make("docx")]);
+  return {
+    ...(await asFile(pdf, name("pdf"), "pdf")),
+    alternate: await asFile(docx, name("docx"), "docx"),
+  };
 }
 
 const topics: Record<EligibilityCheck["topic"], string> = {
@@ -386,6 +424,12 @@ function ResumeReview({
   );
   const [filter, setFilter] = useState("");
   const [letter, setLetter] = useState("");
+  const [letterCheck, setLetterCheck] = useState<{
+    score: number;
+    notes: string[];
+  }>();
+  const [draft, setDraft] = useState<ResumeDraft>();
+  const [draftNotes, setDraftNotes] = useState<string[]>([]);
   const [progress, setProgress] = useState<ApplicationProgress>();
   const [forms, setForms] = useState<PageForms>();
   const [scanning, setScanning] = useState(true);
@@ -416,6 +460,7 @@ function ResumeReview({
         setProgress(saved);
         setSelected(new Set(saved.selected));
         setLetter(saved.coverLetter?.join("\n\n") ?? "");
+        setDraft(saved.resume);
       }
       // A failed scan is shown in the application block.
       rescan(!!saved?.steps.length, () => live).catch(() => undefined);
@@ -505,28 +550,59 @@ function ResumeReview({
     if (progress) void remember({ selected: [...next] });
   }
 
-  function download() {
+  const style = profile.writing?.style;
+
+  function writeResume() {
+    void perform("Writing your résumé for this job…", async () => {
+      const result = await api.resumeDraft(
+        letterJob,
+        included,
+        profile.contact,
+        style,
+      );
+      // A résumé written for this job counts as tailoring.
+      const charge = await bill(review, "tailored");
+      setDraft(result.draft);
+      setDraftNotes(result.notes);
+      showApproval();
+      await remember({ resume: result.draft, selected: [...selected] });
+      status(
+        [
+          "Résumé written for this job on one page. Check the preview before you use it.",
+          charge,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    });
+  }
+
+  function download(format: Format) {
     void perform("Preparing your résumé…", async () => {
-      const file = await api.resume(profile.contact, included);
-      if (file.type !== docxMime)
-        throw new Error("The résumé file could not be prepared.");
+      const file = await api.resume(profile.contact, draft ?? included, format);
+      checkDocument(file, format);
       // Downloading a tailored copy counts as tailoring for this job.
-      const charge = resumeSelection?.tailored
-        ? await bill(review, "tailored")
-        : "";
-      saveDownload(file, filename(analysis.job.title, "Resume"));
+      const charge =
+        !draft && resumeSelection?.tailored
+          ? await bill(review, "tailored")
+          : "";
+      saveDownload(file, filename(analysis.job.title, "Resume", format));
       status(["Résumé downloaded.", charge].filter(Boolean).join(" "));
     });
   }
 
   function writeLetter() {
     void perform("Writing your cover letter…", async () => {
-      const drafted = await api.coverLetter(letterJob, included);
+      const drafted = await api.coverLetter(letterJob, included, style);
       // A cover letter is tailored to this job, so it counts as tailoring.
       const charge = await bill(review, "tailored");
-      setLetter(drafted.join("\n\n"));
+      setLetter(drafted.paragraphs.join("\n\n"));
+      setLetterCheck({ score: drafted.styleScore, notes: drafted.notes });
       showApproval();
-      await remember({ coverLetter: drafted, selected: [...selected] });
+      await remember({
+        coverLetter: drafted.paragraphs,
+        selected: [...selected],
+      });
       status(
         [
           "Cover letter written from your selected entries. Read and edit it before you use it.",
@@ -542,16 +618,16 @@ function ResumeReview({
     if (paragraphs.length) void remember({ coverLetter: paragraphs });
   }
 
-  function downloadLetter() {
+  function downloadLetter(format: Format) {
     void perform("Preparing your cover letter…", async () => {
       const file = await api.coverLetterDocument(
         profile.contact,
         letterJob,
         paragraphs,
+        format,
       );
-      if (file.type !== docxMime)
-        throw new Error("The cover letter could not be prepared.");
-      saveDownload(file, filename(analysis.job.title, "Cover-Letter"));
+      checkDocument(file, format);
+      saveDownload(file, filename(analysis.job.title, "Cover-Letter", format));
       status("Cover letter downloaded.");
     });
   }
@@ -579,19 +655,21 @@ function ResumeReview({
         );
       const { target: form, scan: fields } = found.best;
       const resume = await asUpload(
-        await api.resume(profile.contact, included),
-        filename(analysis.job.title, "Resume"),
+        (format) => api.resume(profile.contact, draft ?? included, format),
+        (format) => filename(analysis.job.title, "Resume", format),
       );
       const withLetter = !!fields.cover && paragraphs.length > 0;
       const coverLetter = withLetter
         ? {
             file: await asUpload(
-              await api.coverLetterDocument(
-                profile.contact,
-                letterJob,
-                paragraphs,
-              ),
-              filename(analysis.job.title, "Cover-Letter"),
+              (format) =>
+                api.coverLetterDocument(
+                  profile.contact,
+                  letterJob,
+                  paragraphs,
+                  format,
+                ),
+              (format) => filename(analysis.job.title, "Cover-Letter", format),
             ),
             text: paragraphs.join("\n\n"),
           }
@@ -632,7 +710,9 @@ function ResumeReview({
       });
       const charge = await bill(
         review,
-        resumeSelection?.tailored || approval.letter ? "tailored" : "autofill",
+        draft || resumeSelection?.tailored || approval.letter
+          ? "tailored"
+          : "autofill",
       );
       const filled = await applyToForm(form, {
         kind: "approve",
@@ -720,7 +800,35 @@ function ResumeReview({
           <li className="fine">No entries in this filter.</li>
         )}
       </ul>
-      <ResumePreview profile={profile} included={included} />
+      <section className="tailor" aria-labelledby="tailor-heading">
+        <h3 id="tailor-heading">Résumé for this job</h3>
+        <p className="fine">
+          {draft
+            ? "Written for this job from your selected entries, on one page. Only facts in your profile are used."
+            : `ApplyTally can write a one-page résumé for this job from the entries above${style ? ", in your writing style" : ""}, using only facts from your profile. It counts as a tailored application. Without it, your entries are laid out as written.`}
+        </p>
+        {draftNotes.map((note) => (
+          <p key={note} className="fine notice">
+            {note}
+          </p>
+        ))}
+        <div className="actions">
+          <button
+            type="button"
+            id="write-resume"
+            className={draft ? "quiet" : "secondary"}
+            disabled={!selected.size}
+            onClick={writeResume}
+          >
+            {draft ? "Write it again" : "Write tailored résumé"}
+          </button>
+        </div>
+        <ResumePreview
+          contact={profile.contact}
+          draft={draft}
+          included={included}
+        />
+      </section>
 
       <section className="application" aria-labelledby="application-heading">
         <h3 id="application-heading">This application</h3>
@@ -785,9 +893,17 @@ function ResumeReview({
             type="button"
             className={canFill ? "secondary" : "primary"}
             disabled={!selected.size}
-            onClick={download}
+            onClick={() => download("pdf")}
           >
             Download résumé
+          </button>
+          <button
+            type="button"
+            className="quiet"
+            disabled={!selected.size}
+            onClick={() => download("docx")}
+          >
+            Word version
           </button>
           <button
             type="button"
@@ -815,6 +931,7 @@ function ResumeReview({
               Cover letter text
               <textarea
                 rows={12}
+                id="cover-letter-text"
                 value={letter}
                 onChange={(event) => {
                   setLetter(event.currentTarget.value);
@@ -824,14 +941,38 @@ function ResumeReview({
                 maxLength={6500}
               />
             </label>
+            {letterCheck && letterCheck.score >= 0 && (
+              <p className="fine style-check">
+                Checked against your writing: {letterCheck.score}/100 match.
+              </p>
+            )}
+            {letterCheck && !style && (
+              <p className="fine">
+                Add something you wrote to your profile so letters sound like
+                you.
+              </p>
+            )}
+            {letterCheck?.notes.map((note) => (
+              <p key={note} className="fine notice">
+                {note}
+              </p>
+            ))}
             <div className="actions">
               <button
                 type="button"
                 className="secondary"
                 disabled={!paragraphs.length}
-                onClick={downloadLetter}
+                onClick={() => downloadLetter("pdf")}
               >
                 Download cover letter
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                disabled={!paragraphs.length}
+                onClick={() => downloadLetter("docx")}
+              >
+                Word version
               </button>
               <button
                 type="button"
@@ -908,60 +1049,177 @@ function ResumeReview({
   );
 }
 
+/** Shows the résumé as it will be laid out, without fitting to a page. */
 function ResumePreview({
-  profile: { contact },
+  contact,
+  draft,
   included,
 }: {
-  profile: Profile;
+  contact: Profile["contact"];
+  draft?: ResumeDraft;
   included: Evidence[];
 }) {
-  const urls = [contact.linkedin, contact.github, contact.website]
+  const shown = draft ?? previewDraft(included);
+  const plain = (link: string) =>
+    link.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+  const line = [
+    contact.location,
+    contact.email,
+    contact.phone,
+    ...[contact.github, contact.linkedin, contact.website]
+      .filter(Boolean)
+      .map(plain),
+  ]
     .filter(Boolean)
-    .join(" · ");
-  const labels = {
-    experience: kinds.experience,
-    project: "Projects",
-    education: kinds.education,
-    skill: "Skills",
-    certification: "Certifications",
-  };
+    .join(" | ");
+  const work: [string, ResumeDraft["experience"], boolean] = [
+    "Experience",
+    shown.experience,
+    false,
+  ];
+  const built: [string, ResumeDraft["experience"], boolean] = [
+    "Projects",
+    shown.projects,
+    true,
+  ];
+  // Projects lead for applicants whose work history is short, as on the page.
+  const sections: [string, ResumeDraft["experience"], boolean][] = [
+    ...(shown.experience.length < 2 &&
+    shown.projects.length > shown.experience.length
+      ? [built, work]
+      : [work, built]),
+    ["Leadership & activities", shown.leadership, false],
+    ["Certifications", shown.certifications, false],
+  ];
   return (
-    <details>
-      <summary>Preview résumé</summary>
-      <div className="document">
+    <details open={!!draft}>
+      <summary>{draft ? "Preview tailored résumé" : "Preview résumé"}</summary>
+      <div className="document resume-sheet">
         <h2>{contact.name}</h2>
-        <p className="fine">
-          {[contact.email, contact.phone, contact.location]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        {urls && <p className="fine">{urls}</p>}
-        {Object.entries(labels).map(([kind, label]) => {
-          const entries = included.filter((entry) => entry.kind === kind);
-          if (!entries.length) return null;
-          return (
-            <Fragment key={kind}>
-              <h3>{label}</h3>
-              {entries.map((item) => (
-                <Fragment key={item.id}>
-                  <p className="section-entry">
-                    <strong>
-                      {[item.title, item.organization]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </strong>
+        <p className="contact-line">{line}</p>
+        {(shown.summary || shown.education.length > 0) && (
+          <>
+            <h3>
+              {shown.summary && shown.education.length
+                ? "Summary & education"
+                : shown.summary
+                  ? "Summary"
+                  : "Education"}
+            </h3>
+            {shown.summary && <p>{shown.summary}</p>}
+            {shown.education.map((entry, index) => (
+              <div className="sheet-entry" key={index}>
+                <p className="entry-line">
+                  <strong>{entry.organization || entry.title}</strong>
+                  <span>{entry.dates}</span>
+                </p>
+                {entry.organization && entry.title && <p>{entry.title}</p>}
+              </div>
+            ))}
+          </>
+        )}
+        {shown.skills.length > 0 && (
+          <>
+            <h3>Skills</h3>
+            {shown.skills.map((group, index) => (
+              <p key={index}>
+                {group.label && <strong>{group.label}: </strong>}
+                {group.items}
+              </p>
+            ))}
+          </>
+        )}
+        {sections.map(([title, entries, project]) =>
+          entries.length ? (
+            <Fragment key={title}>
+              <h3>{title}</h3>
+              {entries.map((entry, index) => (
+                <div className="sheet-entry" key={index}>
+                  <p className="entry-line">
+                    <span>
+                      <strong>{entry.title}</strong>
+                      {!project && entry.organization && (
+                        <strong> | {entry.organization}</strong>
+                      )}
+                      {project &&
+                        [entry.organization, entry.stack, entry.dates]
+                          .filter(Boolean)
+                          .map((part) => ` | ${part}`)
+                          .join("")}
+                    </span>
+                    {!project && <span>{entry.dates}</span>}
                   </p>
-                  {item.dates && <p className="fine">{item.dates}</p>}
-                  {item.detail && <p>{item.detail}</p>}
-                  {item.url && <p className="fine">{item.url}</p>}
-                </Fragment>
+                  {entry.url && <p className="fine">{plain(entry.url)}</p>}
+                  {entry.bullets.length > 0 && (
+                    <ul>
+                      {entry.bullets.map((bullet, i) => (
+                        <li key={i}>{bullet}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               ))}
             </Fragment>
-          );
-        })}
+          ) : null,
+        )}
       </div>
     </details>
   );
+}
+
+/** Lays out entries as written, as the server does without a draft. */
+/** Clubs and volunteering, shown under Leadership & activities. */
+const activity =
+  /\b(club|society|association|chapter|council|volunteer(ing)?|student government|fraternity|sorority|mentor(ing)?)\b/i;
+
+function previewDraft(included: Evidence[]): ResumeDraft {
+  const draft: ResumeDraft = {
+    summary: "",
+    education: [],
+    skills: [],
+    experience: [],
+    projects: [],
+    leadership: [],
+    certifications: [],
+  };
+  const loose: string[] = [];
+  for (const item of included) {
+    const lines = item.detail
+      .split("\n")
+      .map((line) => line.replace(/^[\s•\-*·]+/, "").trim())
+      .filter(Boolean);
+    const stackLine = lines.find((line) =>
+      /^(technologies|languages?|stack):/i.test(line),
+    );
+    const placeLine = lines.find((line) => /^location:/i.test(line));
+    const entry = {
+      evidenceId: item.id,
+      title: item.title,
+      organization: item.organization,
+      location: placeLine?.replace(/^[^:]+:\s*/, "") ?? "",
+      dates: item.dates,
+      stack: stackLine?.replace(/^[^:]+:\s*/, "") ?? "",
+      url: item.url,
+      bullets: lines
+        .filter((line) => line !== stackLine && line !== placeLine)
+        .slice(0, 4),
+    };
+    if (item.kind === "skill") {
+      if (item.detail)
+        draft.skills.push({ label: item.title, items: lines.join(", ") });
+      else loose.push(item.title);
+    } else if (item.kind === "education")
+      draft.education.push({ ...entry, bullets: [] });
+    else if (item.kind === "project") draft.projects.push(entry);
+    else if (item.kind === "certification")
+      draft.certifications.push({ ...entry, bullets: [] });
+    else if (activity.test(`${item.organization} ${item.title}`))
+      draft.leadership.push(entry);
+    else draft.experience.push(entry);
+  }
+  if (loose.length)
+    draft.skills.push({ label: "Skills", items: loose.join(", ") });
+  return draft;
 }
 
 export async function restoreReview(

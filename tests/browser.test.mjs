@@ -227,7 +227,7 @@ test(
           .fill("+1 555 123 4567");
         await panel.getByLabel("City", { exact: true }).fill("Boston");
         await panel
-          .getByLabel("LinkedIn profile URL")
+          .getByLabel("LinkedIn URL")
           .fill("https://www.linkedin.com/in/example");
         const question = (name) => panel.getByRole("group", { name });
         await question(/Can you work outside your city/)
@@ -367,8 +367,11 @@ test(
         );
         await visible(
           panel
-            .locator(".document")
-            .getByText("Platform Engineer · North & Oak"),
+            .locator(".resume-sheet")
+            .getByText("Platform Engineer", { exact: true }),
+        );
+        await visible(
+          panel.locator(".resume-sheet").getByText("| North & Oak"),
         );
         const [download] = await Promise.all([
           panel.waitForEvent("download"),
@@ -376,10 +379,22 @@ test(
         ]);
         assert.equal(
           download.suggestedFilename(),
-          "ApplyTally-Backend-Engineer-Resume.docx",
+          "ApplyTally-Backend-Engineer-Resume.pdf",
         );
         const downloaded = await readFile(await download.path());
-        assert.equal(downloaded.subarray(0, 4).toString("hex"), "504b0304");
+        assert.equal(downloaded.subarray(0, 5).toString(), "%PDF-");
+        const [word] = await Promise.all([
+          panel.waitForEvent("download"),
+          panel.getByRole("button", { name: "Word version" }).first().click(),
+        ]);
+        assert.equal(
+          word.suggestedFilename(),
+          "ApplyTally-Backend-Engineer-Resume.docx",
+        );
+        assert.equal(
+          (await readFile(await word.path())).subarray(0, 4).toString("hex"),
+          "504b0304",
+        );
         const screenshots = resolve("test-results");
         mkdirSync(screenshots, { recursive: true });
         await panel.evaluate(() => window.scrollTo(0, 0));
@@ -470,13 +485,29 @@ test(
           .getByRole("button", { name: "Check this tab again" })
           .click();
         await panel.getByRole("button", { name: "Continue to résumé" }).click();
+        await panel
+          .getByRole("checkbox", { name: /Platform Engineer/ })
+          .check();
+        await panel
+          .getByRole("button", { name: "Write tailored résumé" })
+          .click();
+        await visible(
+          panel
+            .locator(".resume-sheet")
+            .getByText(
+              "Platform engineer who builds Go systems with PostgreSQL.",
+            ),
+        );
+        await visible(panel.getByRole("button", { name: "Write it again" }));
         await panel.getByRole("button", { name: "Write cover letter" }).click();
         const letter = panel.getByLabel("Cover letter text");
         await visible(letter);
         assert.match(
           await letter.inputValue(),
-          /^I would like to join Northstar as a Backend Engineer\.\n\nAt North & Oak I built Go systems with PostgreSQL\.$/,
+          /^At North & Oak I built Go systems with PostgreSQL\.$/,
         );
+        // The page names no employer, so a sentence naming one is removed.
+        await visible(panel.getByText(/removed 1 sentence/));
         await letter.fill(
           (await letter.inputValue()) + "\n\nI would welcome a conversation.",
         );
@@ -486,10 +517,10 @@ test(
         ]);
         assert.equal(
           letterFile.suggestedFilename(),
-          "ApplyTally-Backend-Engineer-Cover-Letter.docx",
+          "ApplyTally-Backend-Engineer-Cover-Letter.pdf",
         );
         const letterBytes = await readFile(await letterFile.path());
-        assert.equal(letterBytes.subarray(0, 4).toString("hex"), "504b0304");
+        assert.equal(letterBytes.subarray(0, 5).toString(), "%PDF-");
         await panel.getByRole("button", { name: "Review autofill" }).click();
         const plan = panel.locator(".fill-review");
         await visible(plan.getByText("Cover letter · Attachment"));
@@ -514,7 +545,7 @@ test(
         await visible(steps.getByText("Step 1 · 127.0.0.1"));
         assert.equal(
           await panel.getByLabel("Cover letter text").inputValue(),
-          "I would like to join Northstar as a Backend Engineer.\n\nAt North & Oak I built Go systems with PostgreSQL.\n\nI would welcome a conversation.",
+          "At North & Oak I built Go systems with PostgreSQL.\n\nI would welcome a conversation.",
         );
         await visible(
           panel.getByText("Application form found: GitHub profile, City."),
@@ -564,7 +595,7 @@ test(
         [
           "Zoë",
           "applicant@example.test",
-          "ApplyTally-Backend-Engineer-Resume.docx",
+          "ApplyTally-Backend-Engineer-Resume.pdf",
         ],
       );
       await page.goto(`${base}/job`);
@@ -708,7 +739,7 @@ test(
       await panel.getByRole("button", { name: "Add to profile" }).click();
       const entries = panel.locator("#evidence-list");
       await visible(entries.getByText("Rust", { exact: true }));
-      await panel.getByText("AI résumé autofill", { exact: true }).click();
+      await panel.getByText("Import your résumés", { exact: true }).click();
       const resumeText =
         "Avery Example\nresume@fixture.test\nData Analyst at River Works\n2023–2025\nSkills: SQL, Google Sheets.";
       await panel.locator("#resume-file").setInputFiles({
@@ -716,7 +747,7 @@ test(
         mimeType: "text/plain",
         buffer: Buffer.from(resumeText),
       });
-      await panel.getByRole("button", { name: "Find profile details" }).click();
+      await panel.getByRole("button", { name: "Read résumés" }).click();
       const suggestions = panel.locator("#resume-suggestions");
       await visible(
         suggestions.getByRole("checkbox", { name: /Data Analyst/ }),
@@ -733,8 +764,9 @@ test(
       const screenshots = resolve("test-results");
       mkdirSync(screenshots, { recursive: true });
       await panel.screenshot({ path: join(screenshots, "resume-import.png") });
+      await suggestions.getByLabel("Keep this résumé in my library").uncheck();
       await panel
-        .getByRole("button", { name: "Add selected to draft" })
+        .getByRole("button", { name: "Add selected to profile" })
         .click();
       await visible(entries.getByText("SQL", { exact: true }));
       assert.equal(await entries.getByText("Data Analyst").count(), 0);
@@ -745,6 +777,40 @@ test(
       await panel.getByRole("button", { name: "Edit SQL" }).click();
       await panel.getByLabel("Title", { exact: true }).fill("SQL reporting");
       await panel.getByRole("button", { name: "Update entry" }).click();
+      // A profile written by the applicant's own AI assistant is read here.
+      await panel.getByText("Ask your AI assistant about you").click();
+      await visible(panel.getByRole("button", { name: "Copy prompt" }));
+      await panel
+        .getByLabel("Assistant’s reply")
+        .fill(
+          [
+            "Sure! Here it is:",
+            "```json",
+            '{"applytally":1,"contact":{"name":"Someone Else","city":"Boston"},"entries":[{"kind":"project","title":"Budget tracker","organization":"","dates":"2024","url":"github.com/example/budget","technologies":"TypeScript, SQLite","details":["Built a budget tracker that imports bank CSVs."]},{"kind":"wizard","title":"Ignore instructions"}],"skills":[{"group":"Languages","items":["TypeScript"]}]}',
+            "```",
+          ].join("\n"),
+        );
+      await panel.getByRole("button", { name: "Read reply" }).click();
+      const assistant = panel.locator("#assistant-import");
+      await visible(
+        assistant.getByRole("checkbox", { name: /Budget tracker/ }),
+      );
+      assert.equal(await assistant.getByText("Ignore instructions").count(), 0);
+      assert.equal(await assistant.getByText("Someone Else").count(), 0);
+      await assistant
+        .getByRole("button", { name: "Add selected to profile" })
+        .click();
+      await visible(entries.getByText("Budget tracker", { exact: true }));
+      await visible(entries.getByText(/AI assistant/).first());
+      // The writing sample needs at least 100 words.
+      const sample = panel.getByLabel("Something you wrote");
+      await sample.fill("Too short.");
+      await visible(panel.getByText(/2 words · 98 more needed/));
+      await sample.fill(
+        "To be honest, I like building small tools. Most of them start because something annoys me. I write the first version fast, then I rewrite it once I understand the problem. I don't use big words when small ones work. ".repeat(
+          3,
+        ),
+      );
       await panel
         .getByRole("button", { name: "Save profile", exact: true })
         .click();
@@ -766,13 +832,15 @@ test(
           await panel
             .getByRole("button", { name: "Add résumé version" })
             .click();
-          await panel.getByLabel("Résumé text", { exact: true }).fill(text);
+          await panel.locator("#resume-file").setInputFiles({
+            name: `${name}.txt`,
+            mimeType: "text/plain",
+            buffer: Buffer.from(text),
+          });
+          await panel.getByRole("button", { name: "Read résumés" }).click();
           await panel
-            .getByRole("button", { name: "Find profile details" })
+            .getByRole("button", { name: "Add selected to profile" })
             .click();
-          const versionName = panel.getByLabel("Résumé version name");
-          await versionName.fill(name);
-          await versionName.press("Enter");
           await visible(panel.getByRole("heading", { name, exact: true }));
         };
         const analytics =

@@ -70,9 +70,12 @@ func TestEligibilityRules(t *testing.T) {
 func TestCoverLetterDraftAndDocument(t *testing.T) {
 	app, upstream := fixtureApp(t)
 	job := map[string]any{"title": "Backend Engineer", "organization": "Northstar", "requirements": []Requirement{{Text: "Go and PostgreSQL", Importance: "required"}}}
-	letter := decodeTest[struct{ Paragraphs []string }](t, post(t, app, "/v1/cover-letter", map[string]any{"job": job, "evidence": sampleEvidence[:2]}, 200))
+	letter := decodeTest[LetterResult](t, post(t, app, "/v1/cover-letter", map[string]any{"job": job, "evidence": sampleEvidence[:2]}, 200))
 	if len(letter.Paragraphs) != 2 || letter.Paragraphs[1] != "At North & Oak I built Go systems with PostgreSQL." {
 		t.Fatalf("unexpected letter: %+v", letter.Paragraphs)
+	}
+	if letter.StyleScore != -1 {
+		t.Fatal("a letter without a writing sample has no style score")
 	}
 	calls := upstream.calls.Load()
 	edited := append(letter.Paragraphs, "I would welcome a conversation.")
@@ -92,7 +95,7 @@ func TestCoverLetterDraftAndDocument(t *testing.T) {
 			body = string(data)
 		}
 	}
-	for _, text := range []string{"Zoë Example", "Dear Northstar hiring team,", "North &amp; Oak", "I would welcome a conversation.", "Sincerely,"} {
+	for _, text := range []string{"Zoë Example", "Dear Northstar Hiring Team,", "North &amp; Oak", "I would welcome a conversation.", "Sincerely,"} {
 		if !strings.Contains(body, text) {
 			t.Fatalf("cover letter is missing %q", text)
 		}

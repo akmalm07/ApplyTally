@@ -1,4 +1,6 @@
 import type {
+  Writing,
+  WritingStyle,
   Answer,
   Contact,
   Eligibility,
@@ -95,7 +97,13 @@ export function cleanEligibility(input: unknown): Eligibility {
   };
 }
 
-const sources = new Set(["manual", "github", "linkedin", "resume"]);
+const sources = new Set([
+  "manual",
+  "github",
+  "linkedin",
+  "resume",
+  "assistant",
+]);
 const kindNames = new Set([
   "experience",
   "education",
@@ -121,7 +129,7 @@ export function cleanEvidence(input: unknown, allowEmpty = false): Evidence[] {
   const invalid = new Error(
     "Check entry titles, lengths, links and duplicate entries.",
   );
-  if (!Array.isArray(input) || input.length > 60) throw invalid;
+  if (!Array.isArray(input) || input.length > maxProfileEntries) throw invalid;
   if (!allowEmpty && !input.length)
     throw new Error(
       "Add at least one experience, education, skill, or project entry.",
@@ -158,4 +166,71 @@ export function cleanEvidence(input: unknown, allowEmpty = false): Evidence[] {
       ),
     };
   });
+}
+
+/** The most entries a profile holds, as the API allows. */
+export const maxProfileEntries = 80;
+export const minSampleWords = 100;
+export const maxSampleWords = 5000;
+
+export function countWords(text: string): number {
+  return text.match(/[\p{L}\p{N}]+(?:['’][\p{L}]+)*/gu)?.length ?? 0;
+}
+
+function stringList(value: unknown, count: number, max: number): string[] {
+  if (!Array.isArray(value) || value.length > count) throw new Error();
+  return value.map((item) => {
+    if (!boundedText(item, max)) throw new Error();
+    return item;
+  });
+}
+
+/**
+ * Checks a writing sample and its derived style. An empty sample is allowed;
+ * any other must be 100 to 5,000 words.
+ */
+export function cleanWriting(input: unknown): Writing | undefined {
+  if (input === undefined || input === null) return undefined;
+  const value = input as Record<string, unknown>;
+  if (!boundedText(value.sample ?? "", 45000))
+    throw new Error("Your writing sample is too long.");
+  const sample = ((value.sample as string | undefined) ?? "").trim();
+  if (!sample) return undefined;
+  const words = countWords(sample);
+  if (words < minSampleWords || words > maxSampleWords)
+    throw new Error(
+      `Your writing sample has ${words} words. Write between ${minSampleWords} and ${maxSampleWords}.`,
+    );
+  if (value.style === undefined) return { sample };
+  try {
+    const style = value.style as Record<string, unknown>;
+    const metrics = (style.metrics ?? {}) as Record<string, unknown>;
+    const number = (key: string) => {
+      const n = metrics[key];
+      if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 10000)
+        throw new Error();
+      return n;
+    };
+    if (!boundedText(style.voice, 800)) throw new Error();
+    const clean: WritingStyle = {
+      voice: style.voice,
+      traits: stringList(style.traits, 10, 240),
+      phrases: stringList(style.phrases, 16, 120),
+      avoid: stringList(style.avoid, 10, 200),
+      excerpts: stringList(style.excerpts, 4, 900),
+      vocabulary: stringList(style.vocabulary, 4000, 60),
+      metrics: {
+        words: number("words"),
+        sentenceWords: number("sentenceWords"),
+        contractions: number("contractions"),
+        firstPerson: number("firstPerson"),
+        dashes: number("dashes"),
+        exclamations: number("exclamations"),
+        semicolons: number("semicolons"),
+      },
+    };
+    return { sample, style: clean };
+  } catch {
+    return { sample };
+  }
 }

@@ -46,7 +46,7 @@ func main() {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	models := newRemoteModels(client)
-	github := gitHubImporter{base: "https://api.github.com", client: client}
+	github := gitHubImporter{base: "https://api.github.com", client: client, token: os.Getenv("GITHUB_TOKEN")}
 	listen := address
 	var app http.Handler
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -117,7 +117,7 @@ func loadEnv(path string) {
 		key, val, ok := strings.Cut(line, "=")
 		key = strings.TrimSpace(key)
 		switch key {
-		case "OPENAI_API_KEY", "OPENAI_CHAT_MODEL", "OPENAI_EMBEDDING_MODEL", "JEV_API_KEY", "JEV_MODEL",
+		case "OPENAI_API_KEY", "OPENAI_CHAT_MODEL", "OPENAI_EMBEDDING_MODEL", "JEV_API_KEY", "JEV_MODEL", "GITHUB_TOKEN",
 			"APPLYTALLY_MODE", "GOOGLE_CLOUD_PROJECT", "FIRESTORE_DATABASE", "SESSION_SIGNING_KEY", "APPLYTALLY_PUBLIC_URL",
 			"APPLYTALLY_SITE_URL", "APPLYTALLY_ALLOWED_ORIGINS", "GOOGLE_CLIENT_ID", "GOOGLE_EXTENSION_CLIENT_ID", "TELNYX_API_KEY", "TELNYX_FROM",
 			"STRIPE_SECRET_KEY", "STRIPE_PUBLISHABLE_KEY", "STRIPE_WEBHOOK_SECRET", "PROMO_SECRET", "SCHEDULER_SERVICE_ACCOUNT",
@@ -198,6 +198,8 @@ func build(s *server) http.Handler {
 	mux.HandleFunc("POST /v1/index", guard(s.index))
 	mux.HandleFunc("POST /v1/analyze", guard(s.analyze))
 	mux.HandleFunc("POST /v1/resume", guard(s.resume))
+	mux.HandleFunc("POST /v1/resume/draft", guard(s.resumeDraft))
+	mux.HandleFunc("POST /v1/style", guard(s.style))
 	mux.HandleFunc("POST /v1/cover-letter", guard(s.coverLetter))
 	mux.HandleFunc("POST /v1/cover-letter/document", guard(s.coverLetterDocument))
 	if s.cloud != nil {
@@ -288,6 +290,13 @@ func (s *server) importGitHub(w http.ResponseWriter, r *http.Request) {
 		}
 		writeError(w, status, err)
 		return
+	}
+	// READMEs describe what each project is; without them the import keeps
+	// each repository's description, language and topics.
+	if readmes := s.github.readmes(r.Context(), input.Handle, items); len(readmes) > 0 {
+		if summaries, err := s.models.summarizeRepos(r.Context(), readmes); err == nil {
+			enrichRepos(items, readmes, summaries)
+		}
 	}
 	writeJSON(w, http.StatusOK, items)
 }
@@ -405,37 +414,6 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, analysis)
 }
-
-func (s *server) resume(w http.ResponseWriter, r *http.Request) {
-	var input struct {
-		Contact  Contact
-		Evidence []Evidence
-	}
-	if !decode(w, r, &input, 150000) {
-		return
-	}
-	if err := validateContact(input.Contact); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if err := validateEvidence(input.Evidence); err != nil {
-		writeError(w, http.StatusBadRequest, err)
-		return
-	}
-	if len(input.Evidence) > maxVersionEntries {
-		writeError(w, http.StatusBadRequest, errors.New("Select up to 20 résumé entries."))
-		return
-	}
-	data, err := buildResume(input.Contact, input.Evidence)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, errors.New("Could not generate the résumé."))
-		return
-	}
-	w.Header().Set("Content-Type", resumeMIME)
-	w.Header().Set("Content-Disposition", "attachment; filename=applytally-resume.docx")
-	_, _ = w.Write(data)
-}
-
 func healthcheck(target string) int {
 	client := &http.Client{Timeout: 3 * time.Second}
 	res, err := client.Get(target)

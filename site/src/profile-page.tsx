@@ -130,9 +130,13 @@ function Editor({
       saveResume: async (name, evidence, original) => {
         await op("resume-save", { name, evidence, original });
       },
-      save: async (contact, evidence, eligibility) => {
-        await op("save", { contact, evidence, eligibility });
-        changed({ contact, evidence, eligibility });
+      resumes: async () => (await op("resumes")) as never,
+      removeResume: async (id) => {
+        await op("resume-remove", { id });
+      },
+      save: async (contact, evidence, eligibility, writing) => {
+        await op("save", { contact, evidence, eligibility, writing });
+        changed({ contact, evidence, eligibility, writing });
       },
       clear: async () => {
         await op("clear");

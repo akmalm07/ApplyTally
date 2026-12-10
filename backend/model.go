@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 )
 
-const maxEvidence = 60
+const maxEvidence = 80
 const vectorSize = 128
 const resumeMIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -120,7 +120,7 @@ func validateEvidence(items []Evidence) error {
 		default:
 			return errors.New("Choose a supported entry type.")
 		}
-		if item.Source != "manual" && item.Source != "github" && item.Source != "linkedin" && item.Source != "resume" {
+		if item.Source != "manual" && item.Source != "github" && item.Source != "linkedin" && item.Source != "resume" && item.Source != "assistant" {
 			return errors.New("Invalid evidence source.")
 		}
 		if !validID.MatchString(item.ID) || seen[item.ID] || strings.TrimSpace(item.Title) == "" ||

@@ -7,12 +7,73 @@ export const kinds = {
 } as const;
 
 export type Kind = keyof typeof kinds;
-export type Source = "manual" | "github" | "linkedin" | "resume";
+export type Source = "manual" | "github" | "linkedin" | "resume" | "assistant";
 
 export interface ResumeSuggestions {
   name: string;
   email: string;
+  phone?: string;
+  location?: string;
+  github?: string;
+  linkedin?: string;
+  website?: string;
   evidence: Evidence[];
+  /** The résumé text as read, for the applicant to check. */
+  text?: string;
+}
+
+/** How the applicant writes, derived from a sample they wrote themselves. */
+export interface WritingStyle {
+  voice: string;
+  traits: string[];
+  phrases: string[];
+  avoid: string[];
+  excerpts: string[];
+  metrics: {
+    words: number;
+    sentenceWords: number;
+    contractions: number;
+    firstPerson: number;
+    dashes: number;
+    exclamations: number;
+    semicolons: number;
+  };
+  vocabulary: string[];
+}
+
+export interface Writing {
+  /** Between 100 and 5,000 words the applicant wrote themselves. */
+  sample: string;
+  style?: WritingStyle;
+}
+
+export interface DraftEntry {
+  evidenceId: string;
+  title: string;
+  organization: string;
+  location: string;
+  dates: string;
+  stack: string;
+  url: string;
+  bullets: string[];
+}
+
+/** A one-page résumé ready to render. */
+export interface ResumeDraft {
+  summary: string;
+  education: DraftEntry[];
+  skills: { label: string; items: string }[];
+  experience: DraftEntry[];
+  projects: DraftEntry[];
+  leadership: DraftEntry[];
+  certifications: DraftEntry[];
+}
+
+export interface LetterResult {
+  paragraphs: string[];
+  /** 0–100 match with the applicant's writing style; -1 without a sample. */
+  styleScore: number;
+  notes: string[];
 }
 
 export interface Evidence {
@@ -68,12 +129,14 @@ export interface Profile {
   evidence: Evidence[];
   index: EvidenceIndex;
   eligibility?: Eligibility;
+  writing?: Writing;
 }
 
 export interface ProfileDraft {
   contact: Contact;
   evidence: Evidence[];
   eligibility?: Eligibility;
+  writing?: Writing;
 }
 
 export interface Posting {
@@ -128,7 +191,7 @@ export interface Analysis {
 export interface OriginalResume {
   name: string;
   data: string;
-  format: "text" | "docx";
+  format: "text" | "docx" | "pdf";
 }
 
 export interface ResumeVersion {
@@ -197,6 +260,8 @@ export interface ApplicationProgress {
   tabId: number;
   selected: string[];
   coverLetter?: string[];
+  /** The tailored résumé written for this job, when there is one. */
+  resume?: ResumeDraft;
   steps: ApplicationStep[];
 }
 
@@ -204,6 +269,8 @@ export interface ResumeFile {
   name: string;
   mime: string;
   base64: string;
+  /** The same document as Word, for upload fields that refuse PDF. */
+  alternate?: ResumeFile;
 }
 
 export interface FillField {
