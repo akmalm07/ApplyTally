@@ -1,0 +1,14 @@
+# Caddy as the public server: ports 80 and 443, with a certificate for
+# SITE_DOMAIN that Caddy requests from Let's Encrypt and renews by itself.
+# Plain HTTP redirects to HTTPS. Names other than SITE_DOMAIN get no site.
+{
+	admin localhost:2019
+	order rate_limit before basic_auth
+	acme_ca {$ACME_CA:https://acme-v02.api.letsencrypt.org/directory}
+}
+
+import /etc/caddy/site.caddy
+
+{$SITE_DOMAIN} {
+	import site
+}

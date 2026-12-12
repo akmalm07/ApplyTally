@@ -5,4 +5,4 @@
 !scripts/build-site.mjs
 !extension/src/**
 !site/**
-!deploy/nginx/**
+!deploy/caddy/**

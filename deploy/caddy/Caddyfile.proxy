@@ -1,0 +1,20 @@
+# Caddy behind the host's own web server (compose.proxy.yaml): plain HTTP on
+# port 8080, published only on 127.0.0.1. The host server terminates HTTPS
+# and its X-Forwarded-For and X-Forwarded-Proto are trusted from private
+# addresses, so rate limits and the API see each visitor.
+{
+	admin localhost:2019
+	auto_https off
+	order rate_limit before basic_auth
+	servers :8080 {
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+import /etc/caddy/site.caddy
+
+:8080 {
+	import site
+}

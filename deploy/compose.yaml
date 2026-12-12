@@ -1,6 +1,6 @@
-# ApplyTally on your own server, on one domain: the API (under /v1/), nginx
-# (website, API proxy and TLS)
-# and certbot. Settings live in deploy/.env; see docs/self-hosting.md.
+# ApplyTally on your own server, on one domain: the API (under /v1/) and
+# Caddy (website, API proxy, and HTTPS with certificates it gets and renews
+# itself). Settings live in deploy/.env; see docs/self-hosting.md.
 #   cd deploy && docker compose up -d --build
 name: applytally
 
@@ -52,7 +52,7 @@ services:
   web:
     build:
       context: ..
-      dockerfile: deploy/nginx/Dockerfile
+      dockerfile: deploy/caddy/Dockerfile
       args:
         API_ORIGIN: https://${SITE_DOMAIN}
     image: applytally-web
@@ -62,14 +62,21 @@ services:
         condition: service_healthy
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
     volumes:
-      - letsencrypt:/etc/letsencrypt:ro
-      - certbot-www:/var/www/certbot:ro
+      # Certificates and the ACME account; keep them, or every restart asks
+      # Let's Encrypt again.
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/nginx-health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -79,23 +86,7 @@ services:
           memory: 128m
     logging: *logging
 
-  certbot:
-    image: certbot/certbot:latest
-    restart: unless-stopped
-    entrypoint: ["/bin/sh", "/certbot.sh"]
-    environment:
-      SITE_DOMAIN: ${SITE_DOMAIN}
-      LETSENCRYPT_EMAIL: ${LETSENCRYPT_EMAIL}
-      LETSENCRYPT_STAGING: ${LETSENCRYPT_STAGING:-0}
-    volumes:
-      - ./certbot.sh:/certbot.sh:ro
-      - letsencrypt:/etc/letsencrypt
-      - certbot-www:/var/www/certbot
-    depends_on:
-      - web
-    logging: *logging
-
 volumes:
   data:
-  letsencrypt:
-  certbot-www:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,90 @@
+# The website, with the API under /v1/. Imported by both Caddyfiles.
+(site) {
+	encode zstd gzip
+	log {
+		output stdout
+		format console
+	}
+
+	# Requests per visitor address. The API also throttles sign-ins itself.
+	rate_limit {
+		zone signin {
+			match {
+				path /v1/auth/email/start
+			}
+			key {client_ip}
+			events 10
+			window 1m
+		}
+		zone api {
+			match {
+				path /v1/*
+			}
+			key {client_ip}
+			events 40
+			window 2s
+		}
+	}
+
+	# The API keeps its own headers: no page CSP or caching.
+	handle /v1/* {
+		request_body {
+			max_size 2MB
+		}
+		header Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		reverse_proxy api:8080 {
+			# The API reads the visitor from the last X-Forwarded-For entry.
+			header_up X-Forwarded-For {client_ip}
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 90s
+			}
+		}
+	}
+
+	# Monthly invoices run inside the API on this server, so the Cloud
+	# Scheduler endpoint is not exposed.
+	handle /internal/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		import page_headers
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		# Stripe's payment form loads the site's fonts from its own frame.
+		header /fonts/* {
+			Access-Control-Allow-Origin "*"
+			Cache-Control "public, max-age=2592000"
+		}
+		try_files {path} {path}/index.html {path}.html
+		file_server
+	}
+
+	handle_errors 404 {
+		root * /srv
+		import page_headers
+		rewrite * /404.html
+		file_server
+	}
+}
+
+(page_headers) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: https://*.stripe.com; style-src 'self'; script-src 'self' https://js.stripe.com; frame-src https://js.stripe.com https://hooks.stripe.com; connect-src 'self' https://api.stripe.com; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		-Server
+	}
+	# Pages are checked on every visit; other files keep for a week.
+	header ?Cache-Control "public, max-age=604800"
+	header {
+		Cache-Control "no-cache"
+		match {
+			header Content-Type text/html*
+		}
+	}
+}
