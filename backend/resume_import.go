@@ -77,6 +77,7 @@ Copy only exact contiguous text spans from the résumé; never rephrase, combine
 Contact: name, email, phone, location (city and region as written), and the GitHub, LinkedIn and personal website addresses exactly as written.
 Entries: every experience, education, project, leadership or volunteer role (kind experience), certification, and skills group. Keep all of them, up to 40.
 For each entry: title (role, degree or project name), organization (employer, school or issuer), location (city or Remote written with the entry; never part of dates), dates as written (only the dates), url as written if the entry has one, stack (the technology list written with the entry, if any), and details: each bullet or sentence describing the entry as a separate exact span, without the bullet symbol.
+For education entries also: level (college, or high school for a high school), year (class year such as Sophomore, only if written), gpa (exactly as written, such as 3.7/4.0), coursework (the written list of courses, without its label) and honors (each honor, award or dean's list mention as written). Leave these empty for other entries, and do not repeat them in details.
 For skills, make one entry per group as the résumé groups them: title is the group label such as Languages (or "Skills" when unlabeled) and details holds the exact list span. Do not split skills into one entry each.
 Do not infer dates, skills, employers, accomplishments, contact details or private traits.`
 
@@ -94,12 +95,17 @@ func (p remoteModels) extractResume(ctx context.Context, text string) (resumeSug
 
 type importCandidate struct {
 	Name, Email, Phone, Location, GitHub, LinkedIn, Website string
-	Evidence                                                []struct {
-		Kind, Title, Organization, Location, Dates, URL, Stack string
-		Details                                                []string
-		// Detail is accepted from older fixtures and providers.
-		Detail string
-	}
+	Evidence                                                []importEntry
+}
+
+type importEntry struct {
+	Kind, Title, Organization, Location, Dates, URL, Stack string
+	// Education only.
+	Level, Year, GPA, Coursework string
+	Honors                       []string
+	Details                      []string
+	// Detail is accepted from older fixtures and providers.
+	Detail string
 }
 
 // normalizeLink turns a written address such as github.com/x into HTTPS.
@@ -177,6 +183,25 @@ func groundResume(text string, candidate importCandidate) resumeSuggestions {
 		if place != "" && item.Kind != "skill" {
 			lines = append(lines, "Location: "+place)
 		}
+		if item.Kind == "education" {
+			if item.Level == "high school" {
+				lines = append(lines, "Level: High school")
+			}
+			for _, field := range [][2]string{{"Year", ground(item.Year, 40)}, {"GPA", ground(item.GPA, 40)}, {"Relevant coursework", ground(item.Coursework, 600)}} {
+				if field[1] != "" {
+					lines = append(lines, field[0]+": "+field[1])
+				}
+			}
+			var honors []string
+			for _, honor := range item.Honors[:min(len(item.Honors), 8)] {
+				if honor = ground(honor, 160); honor != "" {
+					honors = append(honors, strings.ReplaceAll(honor, ";", ","))
+				}
+			}
+			if len(honors) > 0 {
+				lines = append(lines, "Honors: "+strings.Join(honors, "; "))
+			}
+		}
 		if stack := ground(item.Stack, 400); stack != "" && item.Kind != "skill" {
 			lines = append(lines, "Technologies: "+stack)
 		}
@@ -207,8 +232,8 @@ const resumeSchema = `{
  "type":"object","additionalProperties":false,"required":["name","email","phone","location","github","linkedin","website","evidence"],
  "properties":{"name":{"type":"string"},"email":{"type":"string"},"phone":{"type":"string"},"location":{"type":"string"},
   "github":{"type":"string"},"linkedin":{"type":"string"},"website":{"type":"string"},"evidence":{"type":"array","items":{
-  "type":"object","additionalProperties":false,"required":["kind","title","organization","location","dates","url","stack","details"],
-  "properties":{"kind":{"type":"string","enum":["experience","education","project","skill","certification"]},"title":{"type":"string"},"organization":{"type":"string"},"location":{"type":"string"},"dates":{"type":"string"},"url":{"type":"string"},"stack":{"type":"string"},"details":{"type":"array","items":{"type":"string"}}}
+  "type":"object","additionalProperties":false,"required":["kind","title","organization","location","dates","url","stack","level","year","gpa","coursework","honors","details"],
+  "properties":{"kind":{"type":"string","enum":["experience","education","project","skill","certification"]},"title":{"type":"string"},"organization":{"type":"string"},"location":{"type":"string"},"dates":{"type":"string"},"url":{"type":"string"},"stack":{"type":"string"},"level":{"type":"string","enum":["","college","high school"]},"year":{"type":"string"},"gpa":{"type":"string"},"coursework":{"type":"string"},"honors":{"type":"array","items":{"type":"string"}},"details":{"type":"array","items":{"type":"string"}}}
  }}}
 }`
 

@@ -144,7 +144,7 @@ async function eventually(callback, description, attempts = 100) {
 
 test(
   "shipped Chromium extension with Go and fixture upstreams",
-  { timeout: 120000 },
+  { timeout: 180000 },
   async (t) => {
     const fixtureDir = mkdtempSync(join(tmpdir(), "applytally-fixture-"));
     const { backend, output } = startFixture(
@@ -272,7 +272,14 @@ test(
             buffer: positionsCsv,
           },
         ]);
-        await visible(panel.getByText("Bachelor of Music", { exact: true }));
+        await visible(
+          panel
+            .locator("#education-list")
+            .getByText("Example Conservatory", { exact: true }),
+        );
+        await visible(
+          panel.locator("#education-list").getByText(/Bachelor of Music/),
+        );
         await visible(panel.getByText("Accompanist", { exact: true }));
         await visible(
           panel.getByText("Experience · LinkedIn · Example Studio"),
@@ -285,7 +292,8 @@ test(
           await panel.getByLabel("Full name").inputValue(),
           "Zoë Example",
         );
-        assert.equal(await panel.locator("#evidence-list > li").count(), 4);
+        assert.equal(await panel.locator("#evidence-list > li").count(), 3);
+        assert.equal(await panel.locator("#education-list > li").count(), 1);
         assert.equal(
           await question(/visa sponsorship/)
             .getByLabel("No")
@@ -308,7 +316,8 @@ test(
           await panel.getByLabel("Full name").inputValue(),
           "Zoë Example",
         );
-        assert.equal(await panel.locator("#evidence-list > li").count(), 4);
+        assert.equal(await panel.locator("#evidence-list > li").count(), 3);
+        assert.equal(await panel.locator("#education-list > li").count(), 1);
         await panel.getByRole("button", { name: "Job", exact: true }).click();
       },
     );
@@ -786,7 +795,7 @@ test(
           [
             "Sure! Here it is:",
             "```json",
-            '{"applytally":1,"contact":{"name":"Someone Else","city":"Boston"},"entries":[{"kind":"project","title":"Budget tracker","organization":"","dates":"2024","url":"github.com/example/budget","technologies":"TypeScript, SQLite","details":["Built a budget tracker that imports bank CSVs."]},{"kind":"wizard","title":"Ignore instructions"}],"skills":[{"group":"Languages","items":["TypeScript"]}]}',
+            '{"applytally":1,"contact":{"name":"Someone Else","city":"Boston"},"education":[{"level":"high school","school":"Example High School","city":"Boston, MA","graduation":"Jun 2024","stillStudying":false,"gpa":"3.9","honors":["National Merit Commended"]}],"entries":[{"kind":"project","title":"Budget tracker","organization":"","dates":"2024","url":"github.com/example/budget","technologies":"TypeScript, SQLite","details":["Built a budget tracker that imports bank CSVs."]},{"kind":"wizard","title":"Ignore instructions"}],"skills":[{"group":"Languages","items":["TypeScript"]}]}',
             "```",
           ].join("\n"),
         );
@@ -802,6 +811,42 @@ test(
         .click();
       await visible(entries.getByText("Budget tracker", { exact: true }));
       await visible(entries.getByText(/AI assistant/).first());
+      // Schools have their own section and fields.
+      const schools = panel.locator("#education-list");
+      await visible(schools.getByText("Example High School", { exact: true }));
+      assert.equal(await entries.getByText("Example High School").count(), 0);
+      await panel.getByRole("button", { name: "Add college" }).click();
+      const school = panel.locator("#education-editor");
+      await school
+        .getByLabel("School", { exact: true })
+        .fill("Example College");
+      await school
+        .getByLabel("Degree and major")
+        .fill("B.S. in Computer Science");
+      await school.getByLabel("Expected graduation").fill("Jun 2029");
+      await school.getByLabel("Current year").selectOption("Sophomore");
+      await school.getByLabel("GPA").fill("3.7/4.0");
+      await school
+        .getByLabel("Relevant coursework")
+        .fill("Data Structures, Discrete Mathematics");
+      await school
+        .getByLabel("Honors and awards")
+        .fill("Dean’s List (Fall 2025)");
+      await school.getByRole("button", { name: "Add school" }).click();
+      await visible(
+        schools.getByText(
+          "B.S. in Computer Science · Expected Jun 2029 · Sophomore · GPA 3.7/4.0",
+        ),
+      );
+      await panel.getByRole("button", { name: "Edit Example College" }).click();
+      await panel
+        .locator('section[aria-labelledby="education-heading"]')
+        .screenshot({ path: join(resolve("test-results"), "education.png") });
+      assert.equal(
+        await school.getByLabel("Relevant coursework").inputValue(),
+        "Data Structures, Discrete Mathematics",
+      );
+      await school.getByRole("button", { name: "Cancel" }).click();
       // The writing sample needs at least 100 words.
       const sample = panel.getByLabel("Something you wrote");
       await sample.fill("Too short.");

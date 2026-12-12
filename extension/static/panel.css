@@ -940,3 +940,7 @@ details[open] > summary::before {
   letter-spacing: 0;
   text-transform: none;
 }
+/* Edit and Remove keep their width; the entry text wraps instead. */
+.entries li > .row {
+  flex: none;
+}

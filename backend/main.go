@@ -34,6 +34,14 @@ type server struct {
 	cloud   *cloudServices
 }
 
+// today is the service clock, which hosted tests can move forward.
+func (s *server) today() time.Time {
+	if s.cloud != nil && s.cloud.auth != nil && s.cloud.auth.now != nil {
+		return s.cloud.auth.now()
+	}
+	return time.Now()
+}
+
 func main() {
 	// "applytally healthcheck" lets a container check the server without a
 	// shell or curl in the image.
@@ -398,7 +406,7 @@ func (s *server) analyze(w http.ResponseWriter, r *http.Request) {
 	}
 	score := 0
 	if len(ranked) != 0 {
-		score, err = s.models.fit(r.Context(), job, ranked)
+		score, err = s.models.fit(r.Context(), job, ranked, applicantFacts(input.Evidence, s.today()))
 		if err != nil {
 			writeError(w, http.StatusBadGateway, errProvider)
 			return

@@ -126,16 +126,8 @@ func TestGroundResumeKeepsSeparateDetailSpans(t *testing.T) {
 	text := "Jo Doe\njo@example.com | (555) 010-2000 | github.com/jodoe\nWeb Intern | Bridges | Remote Jun 2025 - Sep 2025\n• Fixed issues in a Next.js codebase.\n• Shipped requested\nchanges each week.\nLanguages: Go, SQL"
 	var candidate importCandidate
 	candidate.Name, candidate.Email, candidate.Phone, candidate.GitHub, candidate.LinkedIn = "Jo Doe", "jo@example.com", "(555) 010-2000", "github.com/jodoe", "linkedin.com/in/someone-else"
-	candidate.Evidence = append(candidate.Evidence, struct {
-		Kind, Title, Organization, Location, Dates, URL, Stack string
-		Details                                                []string
-		Detail                                                 string
-	}{Kind: "experience", Title: "Web Intern", Organization: "Bridges", Dates: "Remote Jun 2025 - Sep 2025", Details: []string{"• Fixed issues in a Next.js codebase.", "Shipped requested changes each week.", "Led a team of 40."}})
-	candidate.Evidence = append(candidate.Evidence, struct {
-		Kind, Title, Organization, Location, Dates, URL, Stack string
-		Details                                                []string
-		Detail                                                 string
-	}{Kind: "skill", Title: "Languages", Details: []string{"Go, SQL"}})
+	candidate.Evidence = append(candidate.Evidence, importEntry{Kind: "experience", Title: "Web Intern", Organization: "Bridges", Dates: "Remote Jun 2025 - Sep 2025", Details: []string{"• Fixed issues in a Next.js codebase.", "Shipped requested changes each week.", "Led a team of 40."}})
+	candidate.Evidence = append(candidate.Evidence, importEntry{Kind: "skill", Title: "Languages", Details: []string{"Go, SQL"}})
 	out := groundResume(text, candidate)
 	if out.GitHub != "https://github.com/jodoe" || out.LinkedIn != "" || out.Phone != "(555) 010-2000" {
 		t.Fatalf("contact: %+v", out)
