@@ -31,6 +31,7 @@ import {
 } from "./resume-library.js";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActivity } from "./ui.js";
+import { isHighSchool, readEducation } from "./education.js";
 
 export type Tier = "autofill" | "tailored";
 
@@ -526,6 +527,15 @@ function ResumeReview({
   }
   const sorted = [...byID.values()];
   const included = sorted.filter((item) => selected.has(item.id));
+  // Education is on every résumé and carries the graduation facts, so it
+  // goes with drafts and letters even when it is not ticked.
+  const education = profile.evidence.filter(
+    (item) => item.kind === "education" && !selected.has(item.id),
+  );
+  const withEducation = [
+    ...included.slice(0, Math.max(0, 20 - education.length)),
+    ...education,
+  ];
   const visible = sorted.filter(
     (item) =>
       !filter ||
@@ -556,7 +566,7 @@ function ResumeReview({
     void perform("Writing your résumé for this job…", async () => {
       const result = await api.resumeDraft(
         letterJob,
-        included,
+        withEducation,
         profile.contact,
         style,
       );
@@ -579,7 +589,11 @@ function ResumeReview({
 
   function download(format: Format) {
     void perform("Preparing your résumé…", async () => {
-      const file = await api.resume(profile.contact, draft ?? included, format);
+      const file = await api.resume(
+        profile.contact,
+        draft ?? withEducation,
+        format,
+      );
       checkDocument(file, format);
       // Downloading a tailored copy counts as tailoring for this job.
       const charge =
@@ -593,7 +607,7 @@ function ResumeReview({
 
   function writeLetter() {
     void perform("Writing your cover letter…", async () => {
-      const drafted = await api.coverLetter(letterJob, included, style);
+      const drafted = await api.coverLetter(letterJob, withEducation, style);
       // A cover letter is tailored to this job, so it counts as tailoring.
       const charge = await bill(review, "tailored");
       setLetter(drafted.paragraphs.join("\n\n"));
@@ -655,7 +669,7 @@ function ResumeReview({
         );
       const { target: form, scan: fields } = found.best;
       const resume = await asUpload(
-        (format) => api.resume(profile.contact, draft ?? included, format),
+        (format) => api.resume(profile.contact, draft ?? withEducation, format),
         (format) => filename(analysis.job.title, "Resume", format),
       );
       const withLetter = !!fields.cover && paragraphs.length > 0;
@@ -826,7 +840,7 @@ function ResumeReview({
         <ResumePreview
           contact={profile.contact}
           draft={draft}
-          included={included}
+          included={withEducation}
         />
       </section>
 
@@ -1110,10 +1124,28 @@ function ResumePreview({
             {shown.education.map((entry, index) => (
               <div className="sheet-entry" key={index}>
                 <p className="entry-line">
-                  <strong>{entry.organization || entry.title}</strong>
+                  <span>
+                    <strong>{entry.organization || entry.title}</strong>
+                    {entry.location && ` | ${entry.location}`}
+                  </span>
                   <span>{entry.dates}</span>
                 </p>
-                {entry.organization && entry.title && <p>{entry.title}</p>}
+                {entry.organization && entry.title && (
+                  <p>
+                    {[entry.title, entry.stack].filter(Boolean).join(" | ")}
+                  </p>
+                )}
+                {entry.bullets.map((line, i) => {
+                  const [label, ...rest] = line.split(": ");
+                  return /^(Relevant Coursework|Honors)$/.test(label ?? "") ? (
+                    <p key={i}>
+                      <strong>{label}: </strong>
+                      {rest.join(": ")}
+                    </p>
+                  ) : (
+                    <p key={i}>{line}</p>
+                  );
+                })}
               </div>
             ))}
           </>
@@ -1208,9 +1240,25 @@ function previewDraft(included: Evidence[]): ResumeDraft {
       if (item.detail)
         draft.skills.push({ label: item.title, items: lines.join(", ") });
       else loose.push(item.title);
-    } else if (item.kind === "education")
-      draft.education.push({ ...entry, bullets: [] });
-    else if (item.kind === "project") draft.projects.push(entry);
+    } else if (item.kind === "education") {
+      if (
+        isHighSchool(item) &&
+        included.some(
+          (other) => other.kind === "education" && !isHighSchool(other),
+        )
+      )
+        continue;
+      const fields = readEducation(item);
+      draft.education.push({
+        ...entry,
+        stack: fields.gpa ? `GPA: ${fields.gpa}` : "",
+        location: fields.location,
+        bullets: [
+          fields.coursework && `Relevant Coursework: ${fields.coursework}`,
+          fields.honors && `Honors: ${fields.honors.split("\n").join("; ")}`,
+        ].filter(Boolean),
+      });
+    } else if (item.kind === "project") draft.projects.push(entry);
     else if (item.kind === "certification")
       draft.certifications.push({ ...entry, bullets: [] });
     else if (activity.test(`${item.organization} ${item.title}`))

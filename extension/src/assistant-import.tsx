@@ -12,6 +12,7 @@ import {
   type Choice,
 } from "./resume-import.js";
 import { useActivity } from "./ui.js";
+import { classYears, writeEducation } from "./education.js";
 
 /** The prompt the applicant gives their own AI assistant. */
 export const assistantPrompt = `I'm filling in my profile for ApplyTally, a job application assistant. Using what you know about me from our conversations, and anything I paste below this message, fill in the JSON template at the end.
@@ -20,13 +21,18 @@ Rules:
 - Only include facts that are true and that I have told you or that appear in what I paste. Don't guess, embellish, or add numbers or results I haven't given you. Leave a field as "" or [] when you don't know it.
 - Include every job, internship, project, degree, certification, and volunteer or leadership role you know of.
 - In "details", put one specific fact per line: what I built or did, how, with what tools, and any result I mentioned.
-- Use "experience" for jobs, internships, volunteering and leadership; "project" for things I built; "education" for schools; "certification" for certificates and awards.
+- Use "experience" for jobs, internships, volunteering and leadership; "project" for things I built; "certification" for certificates.
+- Put every school in "education", not in "entries": my college or university, and my high school. "graduation" is the month and year, like "Jun 2029"; "stillStudying" is true if I haven't graduated yet. "currentYear" is one of Freshman, Sophomore, Junior, Senior or Graduate student. Write "gpa" as I gave it, like "3.7/4.0". List one course per item in "coursework" and one honor or award per item in "honors" (dean's list, scholarships, competition results).
 - Reply with only the filled-in JSON in one code block.
 
 \`\`\`json
 {
   "applytally": 1,
   "contact": { "name": "", "email": "", "phone": "", "city": "", "github": "", "linkedin": "", "website": "" },
+  "education": [
+    { "level": "college", "school": "", "degree": "", "city": "", "graduation": "", "stillStudying": true, "currentYear": "", "gpa": "", "coursework": [""], "honors": [""] },
+    { "level": "high school", "school": "", "city": "", "graduation": "", "stillStudying": false, "gpa": "", "honors": [""] }
+  ],
   "entries": [
     { "kind": "experience", "title": "", "organization": "", "location": "", "dates": "", "url": "", "technologies": "", "details": [""] }
   ],
@@ -137,6 +143,46 @@ export function parseAssistantReply(reply: string): ResumeSuggestions {
       dates,
       detail,
       url: link(entry.url),
+    });
+  }
+  for (const raw of Array.isArray(data.education) ? data.education : []) {
+    const school = (raw ?? {}) as Record<string, unknown>;
+    const list = (value: unknown, max: number) =>
+      (Array.isArray(value) ? value : [])
+        .slice(0, 16)
+        .map((item) => text(item, max).replaceAll("\n", " "))
+        .filter(Boolean);
+    const name = text(school.school, 250);
+    if (!name) continue;
+    const level = /high/i.test(text(school.level, 40))
+      ? "high school"
+      : "college";
+    const year = classYears.find(
+      (option) =>
+        option.toLowerCase() === text(school.currentYear, 40).toLowerCase(),
+    );
+    const graduation = text(school.graduation, 60);
+    const entry = writeEducation({
+      level,
+      school: name,
+      degree: level === "college" ? text(school.degree, 250) : "",
+      location: text(school.city ?? school.location, 100),
+      graduation: /\b(19|20)\d\d\b/.test(graduation) ? graduation : "",
+      expected: school.stillStudying === true,
+      year:
+        level === "college" && school.stillStudying === true
+          ? (year ?? "")
+          : "",
+      gpa: text(school.gpa, 30),
+      coursework: list(school.coursework, 80).join(", "),
+      honors: list(school.honors, 160).join("\n"),
+      notes: "",
+    });
+    if (encoder.encode(entry.detail).length > 2000) continue;
+    add({
+      ...entry,
+      id: id("education", entry.title, entry.organization),
+      source: "assistant",
     });
   }
   for (const raw of Array.isArray(data.skills) ? data.skills : []) {

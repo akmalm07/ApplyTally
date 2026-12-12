@@ -131,6 +131,9 @@ func validateDraft(d *ResumeDraft) error {
 func draftFromEvidence(evidence []Evidence) ResumeDraft {
 	var d ResumeDraft
 	var loose []string
+	for _, item := range resumeEducation(evidence) {
+		d.Education = appendEntry(d.Education, educationEntry(item, nil))
+	}
 	for _, item := range evidence {
 		lines := detailLines(item.Detail)
 		entry := DraftEntry{EvidenceID: item.ID, Title: item.Title, Organization: item.Organization, Dates: item.Dates, URL: item.URL}
@@ -154,12 +157,6 @@ func draftFromEvidence(evidence []Evidence) ResumeDraft {
 			} else {
 				loose = append(loose, item.Title)
 			}
-		case "education":
-			// A degree reads first; the school is the organization.
-			if len(entry.Bullets) > 2 {
-				entry.Bullets = entry.Bullets[:2]
-			}
-			d.Education = appendEntry(d.Education, entry)
 		case "experience":
 			if isActivity(item) {
 				d.Leadership = appendEntry(d.Leadership, entry)
@@ -323,6 +320,12 @@ func resumeBlocks(c Contact, d ResumeDraft) []block {
 				out = append(out, block{kind: blockSubline, spans: []span{{text: displayLink(entry.URL), link: entry.URL}}})
 			}
 			for _, bullet := range entry.Bullets {
+				// Coursework and honors print as labelled lines, as on a
+				// student's résumé, rather than as bullets.
+				if label, text, ok := labelledBullet(bullet); ok && kind == "education" {
+					out = append(out, block{kind: blockSubline, spans: []span{{text: label, bold: true}, {text: text}}})
+					continue
+				}
 				out = append(out, block{kind: blockBullet, spans: []span{{text: bullet}}})
 			}
 		}

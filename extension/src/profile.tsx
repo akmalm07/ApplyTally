@@ -19,6 +19,7 @@ import {
 } from "react";
 import { useActivity } from "./ui.js";
 import { ResumeImport } from "./resume-import.js";
+import { EducationSection } from "./education-editor.js";
 import { AssistantImport } from "./assistant-import.js";
 import { readZipEntries } from "./unzip.js";
 import {
@@ -336,6 +337,30 @@ export function ProfileView({
             saveDraft(contact, evidence, eligibility, next);
           }}
         />
+        <EducationSection
+          entries={evidence.filter((item) => item.kind === "education")}
+          save={(entry) => {
+            if (
+              !evidence.some((item) => item.id === entry.id) &&
+              evidence.length >= maxEntries
+            ) {
+              status(`A profile holds up to ${maxEntries} entries.`, true);
+              return;
+            }
+            update(
+              contact,
+              evidence.some((item) => item.id === entry.id)
+                ? evidence.map((old) => (old.id === entry.id ? entry : old))
+                : [...evidence, entry],
+            );
+          }}
+          remove={(id) =>
+            update(
+              contact,
+              evidence.filter((entry) => entry.id !== id),
+            )
+          }
+        />
         <section className="section">
           <div className="row between top-align">
             <div>
@@ -369,7 +394,7 @@ export function ProfileView({
               id="add-evidence"
               className="quiet"
               ref={addOther}
-              onClick={(event) => edit("education", event.currentTarget)}
+              onClick={(event) => edit("project", event.currentTarget)}
             >
               Add other entry
             </button>
@@ -401,48 +426,50 @@ export function ProfileView({
             )}
           </div>
           <ul id="evidence-list" className="entries">
-            {evidence.map((item) => (
-              <li key={item.id} className="row between">
-                <div>
-                  <strong>{item.title}</strong>
-                  <p className="fine">
-                    {[
-                      kinds[item.kind],
-                      sourceLabels[item.source],
-                      item.organization,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <div className="row">
-                  <button
-                    type="button"
-                    className="quiet"
-                    aria-label={`Edit ${item.title}`}
-                    onClick={(event) =>
-                      edit(item.kind, event.currentTarget, item)
-                    }
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    className="quiet danger"
-                    aria-label={`Remove ${item.title}`}
-                    onClick={() => {
-                      update(
-                        contact,
-                        evidence.filter((entry) => entry.id !== item.id),
-                      );
-                      setEditor(undefined);
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            ))}
+            {evidence
+              .filter((item) => item.kind !== "education")
+              .map((item) => (
+                <li key={item.id} className="row between">
+                  <div>
+                    <strong>{item.title}</strong>
+                    <p className="fine">
+                      {[
+                        kinds[item.kind],
+                        sourceLabels[item.source],
+                        item.organization,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </div>
+                  <div className="row">
+                    <button
+                      type="button"
+                      className="quiet"
+                      aria-label={`Edit ${item.title}`}
+                      onClick={(event) =>
+                        edit(item.kind, event.currentTarget, item)
+                      }
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="quiet danger"
+                      aria-label={`Remove ${item.title}`}
+                      onClick={() => {
+                        update(
+                          contact,
+                          evidence.filter((entry) => entry.id !== item.id),
+                        );
+                        setEditor(undefined);
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              ))}
           </ul>
         </section>
         <section className="section">
