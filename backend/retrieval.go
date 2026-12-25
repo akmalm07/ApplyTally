@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 var termPattern = regexp.MustCompile(`[\pL\pN]+([.+#-][\pL\pN]+|[+#]+)*`)
@@ -19,10 +20,25 @@ func terms(text string) []string {
 	out := make([]string, 0, len(words))
 	for _, word := range words {
 		if !stopTerms[word] {
-			out = append(out, word)
+			out = append(out, singular(word))
 		}
 	}
 	return out
+}
+
+// singular folds simple English plurals so "APIs" meets "API" and "nurses"
+// meets "nurse". Both sides of a comparison pass through it, so an odd stem
+// such as "kubernete" is harmless.
+func singular(word string) string {
+	// Names such as "node.js" are not plurals.
+	notLetter := func(r rune) bool { return !unicode.IsLetter(r) }
+	if len(word) < 4 || strings.IndexFunc(word, notLetter) >= 0 || !strings.HasSuffix(word, "s") || strings.HasSuffix(word, "ss") || strings.HasSuffix(word, "us") {
+		return word
+	}
+	if stem, ok := strings.CutSuffix(word, "ies"); ok && len(stem) > 2 {
+		return stem + "y"
+	}
+	return word[:len(word)-1]
 }
 
 type corpus struct {

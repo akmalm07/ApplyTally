@@ -300,6 +300,10 @@ func importLinkedIn(filename, contents string) ([]Evidence, error) {
 		}
 		seen[id] = true
 		var details []string
+		// The résumé prints this line beside the employer.
+		if place := strings.Join(strings.Fields(find([]string{"location"})), " "); place != "" && columns.kind == "experience" {
+			details = append(details, "Location: "+clip(place, 100))
+		}
 		for _, key := range columns.details {
 			if detail := find([]string{key}); detail != "" {
 				details = append(details, detail)

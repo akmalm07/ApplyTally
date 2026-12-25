@@ -6,7 +6,6 @@ import (
 	"compress/zlib"
 	"encoding/xml"
 	"fmt"
-	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -402,23 +401,26 @@ func renderDOCX(blocks []block, body float64) ([]byte, error) {
 	var doc strings.Builder
 	half := int(body * 2)
 	scale := body / 10
-	line := 269
+	// Exact line heights match layoutBlocks; Word's own Arial spacing is
+	// taller and pushed full résumés onto a second page.
+	line := twips(body * 1.17)
 	for _, b := range blocks {
 		before := twips(b.gap * scale)
 		switch b.kind {
 		case blockGap:
 			fmt.Fprintf(&doc, `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="%d" w:lineRule="exact"/></w:pPr></w:p>`, twips(b.gap*scale))
 		case blockName:
-			fmt.Fprintf(&doc, `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0"/></w:pPr>%s</w:p>`, docxRuns(b.spans, half*2))
+			fmt.Fprintf(&doc, `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="%d" w:lineRule="exact"/></w:pPr>%s</w:p>`, twips(body*2.4), docxRuns(b.spans, half*2))
 		case blockContact:
 			size := body
 			for size > 8.5 && lineWidth(splitWords(b.spans), size) > textWidth {
 				size -= 0.25
 			}
-			fmt.Fprintf(&doc, `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="20" w:after="60"/></w:pPr>%s</w:p>`, docxRuns(b.spans, int(math.Round(size*2))))
+			fmt.Fprintf(&doc, `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="%d" w:line="%d" w:lineRule="exact"/></w:pPr>%s</w:p>`,
+				twips(size*0.2), twips(size*1.2), docxRuns(b.spans, int(size*2)))
 		case blockHeading:
-			fmt.Fprintf(&doc, `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="8C8C8C"/></w:pBdr><w:spacing w:before="%d" w:after="50"/></w:pPr>%s</w:p>`,
-				before+twips(body*0.4), docxRuns(b.spans, int(float64(half)*1.12)))
+			fmt.Fprintf(&doc, `<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="8C8C8C"/></w:pBdr><w:spacing w:before="%d" w:after="%d" w:line="%d" w:lineRule="exact"/></w:pPr>%s</w:p>`,
+				before, twips(body*0.35), twips(body*1.12*1.3), docxRuns(b.spans, int(float64(half)*1.12)))
 		case blockParagraph, blockEntry, blockSubline:
 			tab := ""
 			right := ""
@@ -430,10 +432,10 @@ func renderDOCX(blocks []block, body float64) ([]byte, error) {
 			if b.kind == blockEntry {
 				keep = `<w:keepNext/>`
 			}
-			fmt.Fprintf(&doc, `<w:p><w:pPr>%s%s<w:spacing w:before="%d" w:after="0" w:line="%d" w:lineRule="auto"/></w:pPr>%s%s</w:p>`,
+			fmt.Fprintf(&doc, `<w:p><w:pPr>%s%s<w:spacing w:before="%d" w:after="0" w:line="%d" w:lineRule="exact"/></w:pPr>%s%s</w:p>`,
 				keep, tab, before, line, docxRuns(b.spans, half), right)
 		case blockBullet:
-			fmt.Fprintf(&doc, `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="%d"/></w:tabs><w:spacing w:before="0" w:after="0" w:line="%d" w:lineRule="auto"/><w:ind w:left="%d" w:hanging="%d"/></w:pPr>%s<w:r><w:tab/></w:r>%s</w:p>`,
+			fmt.Fprintf(&doc, `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="%d"/></w:tabs><w:spacing w:before="0" w:after="0" w:line="%d" w:lineRule="exact"/><w:ind w:left="%d" w:hanging="%d"/></w:pPr>%s<w:r><w:tab/></w:r>%s</w:p>`,
 				twips(bulletText*scale), line, twips(bulletText*scale), twips((bulletText-bulletIndent)*scale),
 				docxRuns([]span{{text: "•"}}, half), docxRuns(b.spans, half))
 		}

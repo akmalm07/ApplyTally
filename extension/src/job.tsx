@@ -32,6 +32,8 @@ import {
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useActivity } from "./ui.js";
 import { isHighSchool, readEducation } from "./education.js";
+import { checkCoverage, type Coverage } from "./coverage.js";
+import { activity, newestFirst, startingSelection } from "./selection.js";
 
 export type Tier = "autofill" | "tailored";
 
@@ -420,7 +422,7 @@ function ResumeReview({
       new Set(
         resumeSelection
           ? resumeSelection.evidence.map(({ id }) => id)
-          : analysis.ranks.slice(0, 5),
+          : startingSelection(analysis.ranks, profile.evidence),
       ),
   );
   const [filter, setFilter] = useState("");
@@ -546,10 +548,28 @@ function ResumeReview({
   const canFill = !!scan;
   const uploadOnly = !!scan && !scan.fields.length && !scan.cover;
 
-  function select(id: string, checked: boolean) {
+  const coverage = checkCoverage(
+    analysis.job.requirements,
+    draft ?? previewDraft(withEducation),
+    sorted,
+    analysis.matches.map(({ evidenceIds }) =>
+      evidenceIds.map((id) => byID.get(id)).find(Boolean),
+    ),
+  );
+
+  function addEntry(item: Evidence) {
+    if (!select(item.id, true)) return;
+    status(
+      draft
+        ? `${item.title} is selected. Write the résumé again to include it.`
+        : `${item.title} is now on your résumé.`,
+    );
+  }
+
+  function select(id: string, checked: boolean): boolean {
     if (checked && !selected.has(id) && selected.size >= limit) {
       status(`Choose up to ${limit} résumé entries.`, true);
-      return;
+      return false;
     }
     const next = new Set(selected);
     if (checked) next.add(id);
@@ -558,6 +578,7 @@ function ResumeReview({
     showApproval();
     status();
     if (progress) void remember({ selected: [...next] });
+    return true;
   }
 
   const style = profile.writing?.style;
@@ -842,6 +863,12 @@ function ResumeReview({
           draft={draft}
           included={withEducation}
         />
+        <ResumeCheck
+          coverage={coverage}
+          selected={selected}
+          written={!!draft}
+          add={addEntry}
+        />
       </section>
 
       <section className="application" aria-labelledby="application-heading">
@@ -1063,6 +1090,79 @@ function ResumeReview({
   );
 }
 
+const coverageVerdicts: Record<Coverage["status"], [string, string]> = {
+  named: ["fit", "Named"],
+  available: ["unknown", "In your profile"],
+  related: ["unknown", "Not named"],
+  missing: ["conflict", "Not found"],
+};
+
+/** Shows which requirements the résumé names, and what could be added. */
+function ResumeCheck({
+  coverage,
+  selected,
+  written,
+  add,
+}: {
+  coverage: Coverage[];
+  selected: Set<string>;
+  written: boolean;
+  add: (item: Evidence) => void;
+}) {
+  const named = coverage.filter((item) => item.status === "named").length;
+  const detail = ({ status, entry, amount }: Coverage) => {
+    if (status === "missing")
+      return "Not in your résumé or profile. If you have it, add it to your profile.";
+    if (status === "related")
+      return `No entry uses this wording. The closest is ${entry!.title}. If it shows this, say so in its details.`;
+    if (status === "available")
+      return selected.has(entry!.id)
+        ? written
+          ? `${entry!.title} covers this, but the written résumé doesn’t say so. Write it again to include it.`
+          : `${entry!.title} covers this, but the résumé doesn’t say so.`
+        : `${entry!.title} covers this, but isn’t selected.`;
+    return amount ? "Check that you meet the amount it asks for." : "";
+  };
+  return (
+    <section className="resume-check" aria-labelledby="coverage-heading">
+      <h3 id="coverage-heading">Résumé check</h3>
+      <p className="fine">
+        This résumé names {named} of {coverage.length} requirements. This
+        compares wording only; it doesn’t decide whether you qualify.
+      </p>
+      <ul className="checks">
+        {coverage.map((item, index) => {
+          const [tone, verdict] = coverageVerdicts[item.status];
+          const note = detail(item);
+          return (
+            <li key={index} className={`check ${tone}`}>
+              <p className="check-head">
+                <span>
+                  {item.requirement.importance === "required"
+                    ? "Required"
+                    : "Preferred"}
+                </span>
+                <strong className="verdict">{verdict}</strong>
+              </p>
+              <p>{item.requirement.text}</p>
+              {note && <p className="fine">{note}</p>}
+              {item.status === "available" && !selected.has(item.entry!.id) && (
+                <button
+                  type="button"
+                  className="quiet"
+                  onClick={() => add(item.entry!)}
+                >
+                  Add {item.entry!.title}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 /** Shows the résumé as it will be laid out, without fitting to a page. */
 function ResumePreview({
   contact,
@@ -1173,6 +1273,7 @@ function ResumePreview({
                       {!project && entry.organization && (
                         <strong> | {entry.organization}</strong>
                       )}
+                      {!project && entry.location && ` | ${entry.location}`}
                       {project &&
                         [entry.organization, entry.stack, entry.dates]
                           .filter(Boolean)
@@ -1200,10 +1301,6 @@ function ResumePreview({
 }
 
 /** Lays out entries as written, as the server does without a draft. */
-/** Clubs and volunteering, shown under Leadership & activities. */
-const activity =
-  /\b(club|society|association|chapter|council|volunteer(ing)?|student government|fraternity|sorority|mentor(ing)?)\b/i;
-
 function previewDraft(included: Evidence[]): ResumeDraft {
   const draft: ResumeDraft = {
     summary: "",
@@ -1267,6 +1364,8 @@ function previewDraft(included: Evidence[]): ResumeDraft {
   }
   if (loose.length)
     draft.skills.push({ label: "Skills", items: loose.join(", ") });
+  draft.experience = newestFirst(draft.experience);
+  draft.leadership = newestFirst(draft.leadership);
   return draft;
 }
 

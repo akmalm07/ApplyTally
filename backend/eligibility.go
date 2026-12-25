@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -82,8 +83,25 @@ func sameCity(jobLocation, applicant string) bool {
 		}), " ") + " "
 	}
 	city := strings.TrimSpace(strings.Split(applicant, ",")[0])
-	return city != "" && strings.Contains(words(jobLocation), words(city))
+	if city == "" || !strings.Contains(words(jobLocation), words(city)) {
+		return false
+	}
+	// "Portland, ME" is not "Portland, OR". States are compared only when
+	// both places name one as a two-letter code after the city.
+	state := statePattern.FindStringSubmatch(applicant)
+	named := regexp.MustCompile(`(?i:`+regexp.QuoteMeta(city)+`)(?:,\s*|\s+)([A-Z]{2})\b`).FindAllStringSubmatch(jobLocation, -1)
+	if state == nil || len(named) == 0 {
+		return true
+	}
+	for _, place := range named {
+		if place[1] == state[1] {
+			return true
+		}
+	}
+	return false
 }
+
+var statePattern = regexp.MustCompile(`,\s*([A-Z]{2})\b`)
 
 func checkEligibility(job Job, e Eligibility) []EligibilityCheck {
 	w := job.Workplace

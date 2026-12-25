@@ -108,20 +108,9 @@ func graduation(dates string, now time.Time) (when time.Time, expected, ok bool)
 	if len(matches) == 0 || regexp.MustCompile(`(?i)\b(present|current|now)\s*$`).MatchString(strings.TrimSpace(dates)) {
 		return time.Time{}, false, false
 	}
-	m := matches[len(matches)-1]
-	month, year := time.June, 0
-	switch {
-	case m[1] != "":
-		month = monthNames[strings.ToLower(m[1])]
-		year, _ = strconv.Atoi(m[2])
-	case m[3] != "":
-		n, _ := strconv.Atoi(m[3])
-		if n >= 1 && n <= 12 {
-			month = time.Month(n)
-		}
-		year, _ = strconv.Atoi(m[4])
-	default:
-		year, _ = strconv.Atoi(m[5])
+	year, month, exact := tokenDate(matches[len(matches)-1])
+	if !exact {
+		month = time.June
 	}
 	when = time.Date(year, month, 1, 0, 0, 0, 0, time.UTC)
 	expected = strings.Contains(strings.ToLower(dates), "expected") || when.After(now)
@@ -149,8 +138,9 @@ func monthsBetween(from, to time.Time) int {
 
 // applicantFacts states what the profile's education entries mean on a given
 // day, as plain sentences the models can reason with: graduation timing,
-// class year, summers left, GPA, coursework and honors. Every fact comes from
-// an entry or from the date; inferred ones say so.
+// class year, summers left, GPA, coursework and honors, then how long each
+// role lasted. Every fact comes from an entry or from the date; inferred ones
+// say so.
 func applicantFacts(items []Evidence, now time.Time) []string {
 	var facts []string
 	now = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
@@ -161,7 +151,7 @@ func applicantFacts(items []Evidence, now time.Time) []string {
 		e := educationOf(item)
 		name := firstNonempty(e.School, e.Degree)
 		when, expected, dated := graduation(e.Dates, now)
-		gradDate := when.Format("January 2006")
+		gradDate := graduationLabel(e.Dates, when)
 		switch {
 		case e.HighSchool && dated && !expected:
 			facts = append(facts, fmt.Sprintf("Graduated from high school (%s) in %s.", name, gradDate))
@@ -206,7 +196,7 @@ func applicantFacts(items []Evidence, now time.Time) []string {
 			break
 		}
 	}
-	return facts
+	return append(facts, experienceFacts(items, now)...)
 }
 
 func schoolLabel(e Education) string {

@@ -944,3 +944,9 @@ details[open] > summary::before {
 .entries li > .row {
   flex: none;
 }
+.resume-check {
+  margin-top: 16px;
+}
+.resume-check .checks {
+  margin-top: 5px;
+}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"regexp"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -173,6 +174,8 @@ func draftFromEvidence(evidence []Evidence) ResumeDraft {
 	if len(loose) > 0 && len(d.Skills) < 8 {
 		d.Skills = append(d.Skills, SkillGroup{"Skills", clip(strings.Join(loose, ", "), 400)})
 	}
+	newestFirst(d.Experience, time.Now())
+	newestFirst(d.Leadership, time.Now())
 	return d
 }
 

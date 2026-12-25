@@ -144,7 +144,7 @@ async function eventually(callback, description, attempts = 100) {
 
 test(
   "shipped Chromium extension with Go and fixture upstreams",
-  { timeout: 180000 },
+  { timeout: 300000 },
   async (t) => {
     const fixtureDir = mkdtempSync(join(tmpdir(), "applytally-fixture-"));
     const { backend, output } = startFixture(
@@ -382,6 +382,63 @@ test(
         await visible(
           panel.locator(".resume-sheet").getByText("| North & Oak"),
         );
+        // Few entries match, so the current role joins them, listed first
+        // with its location.
+        const roles = await panel
+          .locator(".resume-sheet .entry-line")
+          .allInnerTexts();
+        const current = roles.findIndex((text) => /Accompanist/.test(text));
+        assert.ok(current >= 0, roles.join(" / "));
+        assert.match(roles[current], /Remote/);
+        assert.ok(
+          current < roles.findIndex((text) => /Platform Engineer/.test(text)),
+          roles.join(" / "),
+        );
+        // The résumé check follows the selection and can put an entry back.
+        const check = panel.locator(".resume-check");
+        const goRow = check
+          .getByRole("listitem")
+          .filter({ hasText: "Go and PostgreSQL" });
+        await visible(goRow.getByText("Named", { exact: true }));
+        await visible(
+          check
+            .getByRole("listitem")
+            .filter({ hasText: "Kubernetes certification" })
+            .getByText("Not found", { exact: true }),
+        );
+        await visible(
+          check
+            .getByRole("listitem")
+            .filter({ hasText: "Event-driven architecture" })
+            .getByText(/The closest is queue-worker/),
+        );
+        await panel
+          .getByRole("checkbox", { name: /Platform Engineer/ })
+          .uncheck();
+        await visible(goRow.getByText("In your profile", { exact: true }));
+        await goRow
+          .getByRole("button", { name: "Add Platform Engineer" })
+          .click();
+        await visible(goRow.getByText("Named", { exact: true }));
+        await visible(status(/Platform Engineer is now on your résumé/));
+        assert.equal(
+          await panel
+            .getByRole("checkbox", { name: /Platform Engineer/ })
+            .isChecked(),
+          true,
+        );
+        mkdirSync(resolve("test-results"), { recursive: true });
+        await panel.setViewportSize({ width: 320, height: 560 });
+        assert.equal(
+          await panel.evaluate(
+            () => document.documentElement.scrollWidth <= 320,
+          ),
+          true,
+        );
+        await panel.setViewportSize({ width: 452, height: 600 });
+        await check.screenshot({
+          path: join(resolve("test-results"), "resume-check.png"),
+        });
         const [download] = await Promise.all([
           panel.waitForEvent("download"),
           panel.getByRole("button", { name: "Download résumé" }).click(),
@@ -508,6 +565,16 @@ test(
             ),
         );
         await visible(panel.getByRole("button", { name: "Write it again" }));
+        // The check now reads the written résumé.
+        await visible(
+          panel
+            .locator(".resume-check li")
+            .filter({ hasText: "Go and PostgreSQL" })
+            .getByText("Named", { exact: true }),
+        );
+        await visible(
+          panel.locator(".resume-check").getByText(/names 1 of 3 requirements/),
+        );
         await panel.getByRole("button", { name: "Write cover letter" }).click();
         const letter = panel.getByLabel("Cover letter text");
         await visible(letter);

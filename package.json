@@ -10,7 +10,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check extension site/src tests scripts",
-    "test:browser": "node --test tests/browser.test.mjs tests/site.test.mjs",
+    "test:browser": "node --test tests/browser.test.mjs tests/site.test.mjs tests/resume-check.test.mjs",
     "package": "node scripts/package.mjs",
     "stripe:setup": "node scripts/stripe-setup.mjs",
     "build:site": "node scripts/build-site.mjs"

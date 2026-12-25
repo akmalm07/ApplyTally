@@ -320,8 +320,12 @@ func unsupportedTerms(text, source string) []string {
 			}
 			hasDigit := strings.IndexFunc(term, unicode.IsDigit) >= 0
 			hasUpper := strings.IndexFunc(term, unicode.IsUpper) >= 0
-			// The first word of a sentence is capitalized anyway.
-			if !hasDigit && (!hasUpper || j == 0 || commonCapitalized[strings.ToLower(term)]) {
+			// The first word of a sentence is capitalized anyway, unless it
+			// has capitals inside, like "PostgreSQL" or "AWS".
+			if j == 0 && strings.IndexFunc(term[1:], unicode.IsUpper) < 0 {
+				hasUpper = false
+			}
+			if !hasDigit && (!hasUpper || commonCapitalized[strings.ToLower(term)]) {
 				continue
 			}
 			if !present(term) {
@@ -338,7 +342,8 @@ func foldSource(source string) string {
 }
 
 // hasTerm reports whether folded (from foldSource) contains term as a whole
-// word or phrase, ignoring case.
+// word or phrase, ignoring case. A number must match a whole number ("5" is
+// not in "15" or "1,500"), and "C" is not in "C++" or "C#".
 func hasTerm(folded, term string) bool {
 	term = strings.ToLower(strings.Join(strings.Fields(strings.ReplaceAll(term, "’", "'")), " "))
 	if term == "" {
@@ -353,12 +358,27 @@ func hasTerm(folded, term string) bool {
 		end := start + len(term)
 		left, _ := utf8.DecodeLastRuneInString(folded[:start])
 		right, _ := utf8.DecodeRuneInString(folded[end:])
-		if !unicode.IsLetter(left) && !unicode.IsLetter(right) {
+		if !unicode.IsLetter(left) && !unicode.IsLetter(right) && !splitsToken(folded, term, start, end) {
 			return true
 		}
 		offset = start + 1
 	}
 	return false
+}
+
+// splitsToken reports a match that is only part of a longer number or of a
+// name written with + or #.
+func splitsToken(folded, term string, start, end int) bool {
+	digit := func(i int) bool { return i >= 0 && i < len(folded) && folded[i] >= '0' && folded[i] <= '9' }
+	mark := func(i int) bool { return i >= 0 && i < len(folded) && (folded[i] == ',' || folded[i] == '.') }
+	last, _ := utf8.DecodeLastRuneInString(term)
+	if digit(start) && (digit(start-1) || mark(start-1) && digit(start-2)) {
+		return true
+	}
+	if digit(end-1) && (digit(end) || mark(end) && digit(end+1)) {
+		return true
+	}
+	return unicode.IsLetter(last) && end < len(folded) && (folded[end] == '+' || folded[end] == '#')
 }
 
 // commonCapitalized words are capitalized in ordinary prose without being
